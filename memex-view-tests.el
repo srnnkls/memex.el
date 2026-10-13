@@ -1613,12 +1613,10 @@ request and worth nobody's eye on every line of a session."
 
 (defun memex-view-tests--refresh (buffer records)
   "Refresh BUFFER against a session now holding RECORDS.
-Memex answers the scan and the fetch at once, so the refresh has landed
-when this returns."
+Memex answers the fetch at once, so the refresh has landed when this
+returns."
   (let ((context (memex-view-tests--context records)))
-    (cl-letf (((symbol-function 'memex-api-index)
-               (lambda (callback &rest _) (funcall callback nil) nil))
-              ((symbol-function 'memex-api-session-page)
+    (cl-letf (((symbol-function 'memex-api-session-page)
                (lambda (_id _path callback &rest keys)
                  (let ((offset (plist-get keys :offset)))
                    (push (list 'page offset) memex-view-tests--requests)
@@ -1802,8 +1800,8 @@ when this returns."
                                           "*memex view tests lone record*"))
         (asked nil))
     (unwind-protect
-        (cl-letf (((symbol-function 'memex-api-index)
-                   (lambda (&rest _) (push 'index asked) nil))
+        (cl-letf (((symbol-function 'memex-api-session-page)
+                   (lambda (&rest _) (push 'page asked) nil))
                   ((symbol-function 'memex-api-session)
                    (lambda (&rest _) (push 'session asked) nil)))
           (should-not (memex-view-refresh buffer))
@@ -1820,7 +1818,7 @@ when this returns."
                                             memex-view-tests--source-path))
             (issued 0)
             (cancelled nil))
-        (cl-letf (((symbol-function 'memex-api-index)
+        (cl-letf (((symbol-function 'memex-api-session-page)
                    (lambda (&rest _) (intern (format "request-%d" (cl-incf issued)))))
                   ((symbol-function 'memex-cancel-rpc)
                    (lambda (process) (push process cancelled) nil)))

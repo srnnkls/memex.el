@@ -1765,9 +1765,9 @@ stood, each found again by the record it was on."
 
 (defun memex-view-refresh (&optional buffer)
   "Bring BUFFER's transcript up to date with its session, in place.
-BUFFER is the current buffer unless given.  Memex scans its sources
-first, since its index holds only what it last read, and the session is
-then fetched again and drawn over the buffer.  The filters and details
+BUFFER is the current buffer unless given.  The session is fetched
+again, which has memex take in what its sources wrote since it last
+read them, and drawn over the buffer.  The filters and details
 stay as they were.  Point, and each window showing BUFFER, that sat on
 the last record follows the session to its new end; one parked on an
 earlier record stays on it.  A refresh of BUFFER still out is abandoned
@@ -1790,26 +1790,21 @@ Returns the request process, or nil where BUFFER renders no session."
                (failed (lambda (_error) (funcall settle))))
           (setq-local
            memex-view--refresh
-           (memex-api-index
-            (lambda (_result)
-              (funcall
-               settle
-               (memex-view--fetch-new
-                buffer session-id source-path nil
-                (lambda (records)
-                  (if (and records (memex-view--append buffer records))
-                      (funcall settle)
-                    (funcall
-                     settle
-                     (memex-api-session
-                      session-id source-path
-                      (lambda (context)
-                        (memex-view--redraw buffer context session-id source-path)
-                        (funcall settle))
-                      :errback failed))))
-                (lambda () (funcall settle))
-                failed)))
-            :errback failed)))))))
+           (memex-view--fetch-new
+            buffer session-id source-path nil
+            (lambda (records)
+              (if (and records (memex-view--append buffer records))
+                  (funcall settle)
+                (funcall
+                 settle
+                 (memex-api-session
+                  session-id source-path
+                  (lambda (context)
+                    (memex-view--redraw buffer context session-id source-path)
+                    (funcall settle))
+                  :errback failed))))
+            (lambda () (funcall settle))
+            failed)))))))
 
 (defun memex-view--fetch-new (buffer session-id source-path records
                                      redraw unchanged failed)
