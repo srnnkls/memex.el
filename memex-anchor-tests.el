@@ -149,6 +149,32 @@ every evil state."
   (should (eq (keymap-lookup memex-session-mode-map "C-c C-a")
               #'memex-anchor-show)))
 
+(ert-deftest memex-anchor-message-writes-to-the-agent-running-the-session ()
+  "The message goes to the agent Herdr reports running the session, by id
+or by transcript, with the context Herdr gathers for it; a session no
+agent runs is refused rather than sent to another."
+  (require 'memex-view)
+  (memex-anchor-setup)
+  (should (eq (keymap-lookup memex-session-mode-map "m") #'memex-anchor-message))
+  (let ((agents '(((agent . "claude") (server_key . "a.sock") (terminal_id . "t1")
+                   (agent_session (kind . "id") (value . "other")))
+                  ((agent . "claude") (server_key . "b.sock") (terminal_id . "t2")
+                   (agent_session (kind . "path") (value . "/tmp/s1.jsonl")))))
+        read)
+    (cl-letf (((symbol-function 'herdr-agent--send-candidates) (lambda () agents))
+              ((symbol-function 'herdr--entry-target)
+               (lambda (entry) (cons (alist-get 'server_key entry)
+                                     (alist-get 'terminal_id entry))))
+              ((symbol-function 'herdr-message--context)
+               (lambda (entry) (format "context of %s" (alist-get 'terminal_id entry))))
+              ((symbol-function 'herdr-message--read)
+               (lambda (target context) (setq read (list target context)))))
+      (memex-anchor-message '((session_id . "s1") (source_path . "/tmp/s1.jsonl")))
+      (should (equal read '(("b.sock" . "t2") "context of t2")))
+      (should-error (memex-anchor-message '((session_id . "s9")
+                                            (source_path . "/tmp/s9.jsonl")))
+                    :type 'user-error))))
+
 (ert-deftest memex-anchor-goto-puts-point-where-the-terminal-drew-the-record ()
   "The live terminal's scrollback is its buffer's own text, so a record
 is reached by moving point in the session rather than by copying it."

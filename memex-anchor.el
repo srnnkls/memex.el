@@ -29,6 +29,10 @@
 (declare-function herdr-terminal-buffer "ext:herdr" (terminal-id))
 (declare-function herdr-session-for "ext:herdr" (&optional directory))
 (declare-function herdr-attach-ready-p "ext:herdr" (&optional buffer))
+(declare-function herdr--entry-target "ext:herdr" (entry))
+(declare-function herdr-agent--send-candidates "ext:herdr-agent" ())
+(declare-function herdr-message--read "ext:herdr-agent" (target context))
+(declare-function herdr-message--context "ext:herdr-agent" (entry))
 (defvar herdr-attach-ready-hook)
 (defvar herdr-attach-takeover)
 
@@ -361,10 +365,35 @@ located there; the indexed viewer remains the complete history."
       (memex-anchor--resolve record))))
 
 ;;;###autoload
+(defun memex-anchor-message (record)
+  "Write a message to the agent running RECORD's session.
+In the viewer RECORD is the session shown.  The message is written in
+Herdr's field, with the context at point Herdr gathers for the agent,
+and the agent is the one Herdr reports running the session, on any
+server Emacs talks to."
+  (interactive
+   (list (if (derived-mode-p 'memex-session-mode)
+             (list (cons 'session_id memex-view-session-id)
+                   (cons 'source_path memex-view-source-path))
+           (memex-read-session))))
+  (unless (or (fboundp 'herdr-agent--send-candidates)
+              (require 'herdr-agent nil t))
+    (user-error "Messaging an agent requires herdr"))
+  (let ((entry (seq-find (lambda (agent)
+                           (memex-anchor--agent-session record agent))
+                         (herdr-agent--send-candidates))))
+    (unless entry
+      (user-error "No herdr agent is running session %s"
+                  (alist-get 'session_id record)))
+    (herdr-message--read (herdr--entry-target entry)
+                         (herdr-message--context entry))))
+
+;;;###autoload
 (defun memex-anchor-setup ()
-  "Bind `memex-anchor-show' in the viewer's map."
+  "Bind `memex-anchor-show' and `memex-anchor-message' in the viewer's map."
   (keymap-set memex-session-mode-map "a" #'memex-anchor-show)
-  (keymap-set memex-session-mode-map "C-c C-a" #'memex-anchor-show))
+  (keymap-set memex-session-mode-map "C-c C-a" #'memex-anchor-show)
+  (keymap-set memex-session-mode-map "m" #'memex-anchor-message))
 
 (memex-anchor-setup)
 ;;;###autoload (with-eval-after-load 'memex-view (memex-anchor-setup))
