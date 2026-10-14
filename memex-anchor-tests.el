@@ -44,6 +44,7 @@
 (defvar memex-anchor-takeover)
 (defvar memex-anchor-target)
 (defvar herdr-attach-takeover)
+(defvar herdr-message-conversation-functions)
 (declare-function memex-anchor--herdr-p "memex-anchor")
 (declare-function memex-anchor--locate-reduced "memex-anchor")
 
@@ -174,6 +175,24 @@ agent runs is refused rather than sent to another."
       (should-error (memex-anchor-message '((session_id . "s9")
                                             (source_path . "/tmp/s9.jsonl")))
                     :type 'user-error))))
+
+(ert-deftest memex-anchor-transcript-is-the-conversation-of-the-agent-running-it ()
+  "Herdr quotes a selection from the transcript as the agent's own words
+only when the agent it messages runs the session shown."
+  (require 'memex-view)
+  (should (memq #'memex-anchor-conversation-p herdr-message-conversation-functions))
+  (let ((entries '((("a.sock" . "t1") (agent_session (kind . "id") (value . "s1")))
+                   (("a.sock" . "t2") (agent_session (kind . "id") (value . "s2"))))))
+    (cl-letf (((symbol-function 'herdr--entry-for-target)
+               (lambda (target) (cdr (assoc target entries)))))
+      (with-temp-buffer
+        (should-not (memex-anchor-conversation-p '("a.sock" . "t1")))
+        (memex-session-mode)
+        (setq-local memex-view-session-id "s1"
+                    memex-view-source-path "/tmp/s1.jsonl")
+        (should (memex-anchor-conversation-p '("a.sock" . "t1")))
+        (should-not (memex-anchor-conversation-p '("a.sock" . "t2")))
+        (should-not (memex-anchor-conversation-p '("a.sock" . "t9")))))))
 
 (ert-deftest memex-anchor-goto-puts-point-where-the-terminal-drew-the-record ()
   "The live terminal's scrollback is its buffer's own text, so a record

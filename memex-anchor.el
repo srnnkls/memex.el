@@ -35,6 +35,8 @@
 (declare-function herdr-message--context "ext:herdr-agent" (entry))
 (defvar herdr-attach-ready-hook)
 (defvar herdr-attach-takeover)
+(defvar herdr-message-conversation-functions)
+(declare-function herdr--entry-for-target "ext:herdr-agent" (target))
 
 (defgroup memex-anchor nil
   "Reading an indexed record in the live agent's scrollback."
@@ -387,6 +389,21 @@ server Emacs talks to."
                   (alist-get 'session_id record)))
     (herdr-message--read (herdr--entry-target entry)
                          (herdr-message--context entry))))
+
+(defun memex-anchor-conversation-p (target)
+  "Return non-nil when the current buffer is the transcript of TARGET's session.
+TARGET is the Herdr agent a message is written to.  Herdr asks this of
+the buffer a selection quoted in the message comes from, and quotes what
+the agent's own conversation said as such."
+  (when-let* (((derived-mode-p 'memex-session-mode))
+              ((fboundp 'herdr--entry-for-target))
+              (entry (herdr--entry-for-target target)))
+    (memex-anchor--agent-session
+     (list (cons 'session_id memex-view-session-id)
+           (cons 'source_path memex-view-source-path))
+     entry)))
+
+(add-hook 'herdr-message-conversation-functions #'memex-anchor-conversation-p)
 
 ;;;###autoload
 (defun memex-anchor-setup ()
