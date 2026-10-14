@@ -325,7 +325,8 @@ Nil leaves the rows in the order memex answered with.")
         (insert (propertize (format "  %s\n" memex-status--error)
                             'font-lock-face 'error)))
        ((null sessions) (insert "  Nothing indexed matches.\n"))
-       (t (mapc #'memex-status--insert-session sessions))))))
+       (t (mapc #'memex-status--insert-session sessions)))
+      (insert ?\n))))
 
 (defun memex-status--redraw ()
   "Redraw the dashboard in the current buffer."

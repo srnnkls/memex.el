@@ -138,6 +138,15 @@ the error object it refuses with instead."
 
 ;;;; Drawing
 
+(ert-deftest memex-status-collapsed-sessions-fold-their-blank-line ()
+  (skip-unless (featurep 'magit-section))
+  (memex-status-tests--with-dashboard (memex-status-tests--sessions)
+    (let ((sessions (car (oref magit-root-section children))))
+      (magit-section-hide sessions)
+      (should (string-suffix-p "\n\n" (buffer-string)))
+      (should (= (point-max) (oref sessions end)))
+      (should (invisible-p (1- (point-max)))))))
+
 (ert-deftest memex-status-heads-the-list-with-the-rows-over-the-total ()
   (skip-unless (featurep 'magit-section))
   (memex-status-tests--with-dashboard (memex-status-tests--sessions)
