@@ -476,6 +476,33 @@ finds it."
       (kill-buffer elsewhere)
       (memex-view-tests--cleanup))))
 
+(ert-deftest memex-view-quit-keeps-a-window-it-opened-once-something-else-came-in ()
+  "A window opened for the transcript that went on to show something else
+belongs to that too: a terminal shown in it and left for the transcript
+again comes back on quit."
+  (let ((terminal (generate-new-buffer "*memex view tests terminal*"))
+        (elsewhere (generate-new-buffer "*memex view tests elsewhere*")))
+    (unwind-protect
+        (save-window-excursion
+          (let ((buffer (memex-view-tests--open
+                         (memex-view-tests--records)
+                         memex-view-tests--session-id
+                         memex-view-tests--source-path)))
+            (set-window-buffer (selected-window) elsewhere)
+            (let ((window (display-buffer buffer '(display-buffer-pop-up-window))))
+              (display-buffer terminal '(display-buffer-reuse-mode-window
+                                         (mode . memex-session-mode)))
+              (should (eq (window-buffer window) terminal))
+              (display-buffer buffer '(display-buffer-use-some-window))
+              (should (eq (window-buffer window) buffer))
+              (with-selected-window window (memex-view-quit))
+              (should (window-live-p window))
+              (should (eq (window-buffer window) terminal))
+              (should-not (buffer-live-p buffer)))))
+      (kill-buffer terminal)
+      (kill-buffer elsewhere)
+      (memex-view-tests--cleanup))))
+
 (ert-deftest memex-view-quit-gives-an-unrecorded-claimed-window-back ()
   "A popup that keeps no `quit-restore' still gets back what it showed."
   (let ((held (generate-new-buffer "*memex view tests held*")))

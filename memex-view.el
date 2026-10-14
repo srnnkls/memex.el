@@ -1307,26 +1307,21 @@ that process is what `memex-cancel-rpc' takes."
 (defun memex-view-quit ()
   "Kill the transcript, taking with it only a window opened to show it.
 A window `display-buffer' made for the transcript goes when the
-transcript does.  One the viewer claimed from something already
-standing, a popup holding a terminal say, is that other thing's window:
-it stays, showing again what it was opened for.  A window that records
-nothing about its making, as popup frameworks leave theirs, was claimed
-when it showed something other than a transcript before."
+transcript does.  One that has shown anything other than a transcript,
+a popup holding a terminal say, is that other thing's window too: it
+stays, showing again the last such buffer still live."
   (interactive)
   (let* ((buffer (current-buffer))
          (window (selected-window))
-         (opened-for
-          (or (nth 3 (window-parameter window 'quit-restore))
-              (seq-some (lambda (entry)
-                          (let ((held (car entry)))
-                            (and (buffer-live-p held)
-                                 (not (eq (buffer-local-value 'major-mode held)
-                                          'memex-session-mode))
-                                 held)))
-                        (window-prev-buffers window)))))
-    (cond ((and opened-for (not (eq opened-for buffer)))
-           (when (buffer-live-p opened-for)
-             (set-window-buffer window opened-for))
+         (held (seq-some (lambda (entry)
+                           (let ((held (car entry)))
+                             (and (buffer-live-p held)
+                                  (not (eq (buffer-local-value 'major-mode held)
+                                           'memex-session-mode))
+                                  held)))
+                         (window-prev-buffers window))))
+    (cond (held
+           (set-window-buffer window held)
            (kill-buffer buffer))
           ((or (window-parameter window 'quit-restore)
                (not (window-deletable-p window)))
