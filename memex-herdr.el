@@ -526,7 +526,8 @@ this is memex taking it up where both are installed.  A key someone else
 has already bound is left alone, so loading memex after a configuration
 has had its say does not undo it."
   (when (boundp 'herdr-status-mode-map)
-    (dolist (binding '(("s" . memex-herdr-search) ("m" . memex-herdr-dispatch)))
+    (dolist (binding '(("s" . memex-herdr-search) ("m" . memex-herdr-dispatch)
+                       ("t" . memex-herdr-transcript-at-point)))
       (when (memex-herdr--free-key-p herdr-status-mode-map (car binding))
         (keymap-set herdr-status-mode-map (car binding) (cdr binding))))))
 

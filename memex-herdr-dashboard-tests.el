@@ -103,7 +103,8 @@
     (cl-letf ((herdr-status-mode-map map))
       (memex-herdr-install-keys)
       (should (eq #'memex-herdr-search (keymap-lookup map "s")))
-      (should (eq #'memex-herdr-dispatch (keymap-lookup map "m"))))))
+      (should (eq #'memex-herdr-dispatch (keymap-lookup map "m")))
+      (should (eq #'memex-herdr-transcript-at-point (keymap-lookup map "t"))))))
 
 (defun memex-herdr-dashboard-tests--suffix (key)
   "Return the command KEY runs in `memex-herdr-dispatch'."
