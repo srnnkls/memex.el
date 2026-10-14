@@ -1184,6 +1184,36 @@ A record still queued behind the chunks being drawn is drawn first."
   "Return the record point is in, or nil when it is in none."
   (get-text-property (point) 'memex-record))
 
+(defun memex-view-section-bounds (class &optional inner)
+  "Return (BEG . END) of the CLASS section point is in, or nil in none.
+CLASS is `memex-view-record-section', one entry, or
+`memex-view-tool-section', what an entry was given or returned.  INNER
+leaves out the heading and the blanks around the text under it.  A body
+still deferred is inserted first, keeping the section as open or shut
+as it was, so a closed section has text to answer with."
+  (when-let* ((section (seq-find (lambda (section) (object-of-class-p section class))
+                                 (let ((section (magit-section-at (point))) chain)
+                                   (while section
+                                     (push section chain)
+                                     (setq section (oref section parent)))
+                                   (nreverse chain)))))
+    (when (oref section washer)
+      (let ((hidden (oref section hidden))
+            (inhibit-read-only t))
+        (save-excursion (magit-section-show section))
+        (when hidden (magit-section-hide section))))
+    (let ((start (oref section start))
+          (end (oref section end)))
+      (if (not inner)
+          (cons start end)
+        (save-excursion
+          (goto-char (or (oref section content) end))
+          (skip-chars-forward " \t\n" end)
+          (let ((beg (point)))
+            (goto-char end)
+            (skip-chars-backward " \t\n" beg)
+            (cons beg (point))))))))
+
 (defun memex-view-next-record ()
   "Move point to the start of the record after the one it is in."
   (interactive)

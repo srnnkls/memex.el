@@ -197,5 +197,78 @@ otherwise close a borrowed window instead of handing it back."
       (define-key parent "q" (and (not (numberp before)) before))
       (kill-buffer buffer))))
 
+(ert-deftest memex-evil-c-o-and-c-i-walk-the-jump-list ()
+  "Normal-state `C-o' and `C-i' traverse jumps; `<tab>' still folds."
+  (memex-evil-tests--evil-or-skip)
+  (should (require 'memex-evil nil t))
+  (memex-evil-setup)
+  (let* ((parent (evil-get-auxiliary-keymap magit-section-mode-map 'normal t))
+         (before-tab (lookup-key parent (kbd "TAB")))
+         (before-key (lookup-key parent (kbd "<tab>")))
+         (buffer (generate-new-buffer " *memex-evil-tests-jump*")))
+    (unwind-protect
+        (progn
+          (evil-define-key* 'normal magit-section-mode-map
+                            (kbd "TAB") #'magit-section-toggle
+                            (kbd "<tab>") #'magit-section-toggle)
+          (with-current-buffer buffer
+            (memex-session-mode)
+            (evil-local-mode 1)
+            (evil-normal-state)
+            (should (eq (key-binding (kbd "C-o")) #'evil-jump-backward))
+            (should (eq (key-binding (kbd "C-i")) #'evil-jump-forward))
+            (should (eq (key-binding [C-i]) #'evil-jump-forward))
+            (should (eq (key-binding (kbd "<tab>")) #'magit-section-toggle))))
+      (define-key parent (kbd "TAB") (and (not (numberp before-tab)) before-tab))
+      (define-key parent (kbd "<tab>") (and (not (numberp before-key)) before-key))
+      (kill-buffer buffer))))
+
+(ert-deftest memex-evil-a-and-m-reach-the-running-agent-in-normal-state ()
+  "Normal-state `a' opens the agent running the session, `m' messages it."
+  (memex-evil-tests--evil-or-skip)
+  (should (require 'memex-evil nil t))
+  (memex-evil-setup)
+  (let ((buffer (generate-new-buffer " *memex-evil-tests-agent*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (memex-session-mode)
+          (evil-local-mode 1)
+          (evil-normal-state)
+          (should (eq (key-binding "a") #'memex-anchor-show))
+          (should (eq (key-binding "m") #'memex-anchor-message)))
+      (kill-buffer buffer))))
+
+(ert-deftest memex-evil-text-objects-select-a-message-in-the-viewer ()
+  "`y i m' yanks the message under point and nothing else.
+The objects are bound on the viewer's map alone, so `i t' outside it is
+still evil's tag object."
+  (memex-evil-tests--evil-or-skip)
+  (should (require 'memex-evil nil t))
+  (memex-evil-text-objects-setup)
+  (let ((buffer (generate-new-buffer " *memex-evil-tests-objects*")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (memex-session-mode)
+          (let ((inhibit-read-only t))
+            (magit-insert-section (memex-view-transcript-section nil)
+              (magit-insert-section (memex-view-record-section nil)
+                (magit-insert-heading "user\n")
+                (insert "a question\non two lines\n\n"))))
+          (save-window-excursion
+            (switch-to-buffer buffer)
+            (evil-local-mode 1)
+            (evil-normal-state)
+            (goto-char (point-min))
+            (search-forward "question")
+            (let ((kill-ring nil))
+              (execute-kbd-macro (kbd "y i m"))
+              (should (equal (car kill-ring) "a question\non two lines"))
+              (execute-kbd-macro (kbd "y a m"))
+              (should (equal (car kill-ring)
+                             "user\na question\non two lines\n\n"))))
+          (should (eq (lookup-key evil-inner-text-objects-map "t")
+                      #'evil-inner-tag)))
+      (kill-buffer buffer))))
+
 (provide 'memex-evil-tests)
 ;;; memex-evil-tests.el ends here

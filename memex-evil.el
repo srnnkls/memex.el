@@ -16,8 +16,10 @@
 ;; plain keys keep answering wherever evil is not.
 ;;
 ;; Motion stays evil's own, and so does every key the viewer is given:
-;; `n' and `N' go on repeating a search, and no other normal-state binding
-;; is displaced either.  Neither evil nor the herdr bridge is loaded by
+;; `n' and `N' go on repeating a search.  Only `a' and `m', which append
+;; and set a mark in a buffer that is never edited or marked, are taken:
+;; they open the agent running the session and write it a message.
+;; `i m' and `a m' select an entry, `i t' and `a t' a tool's block.  Neither evil nor the herdr bridge is loaded by
 ;; this file - the bindings are made when evil loads, and resume is reached
 ;; through an autoload.
 
@@ -30,6 +32,7 @@
 
 (autoload 'memex-herdr-resume "memex-herdr" nil t)
 (autoload 'memex-anchor-show "memex-anchor" nil t)
+(autoload 'memex-anchor-message "memex-anchor" nil t)
 
 (defun memex-evil-setup ()
   "Give the session viewer's verbs a key in evil normal state.
@@ -42,11 +45,23 @@ shows, `g s' searches the session and `g r' resumes it in herdr.  `g U',
 taking evil's `g' prefix rather than the bare keys the viewer binds them
 on, which normal state spends on its own verbs.
 
+`a' opens the agent still running the session at the record at point,
+and `m' writes that agent a message; `g a' stays the older key for the
+first.
+
 `q' and `g Q' quit the viewer through `memex-view-quit'.  The `q' that
 magit-section's evil bindings would otherwise lend the viewer is
 `quit-window', and a popup framework that remaps it closes the window
-the transcript borrowed rather than handing it back."
+the transcript borrowed rather than handing it back.
+
+`C-o' and `C-i' walk evil's jump list.  magit-section's evil bindings
+spend `TAB', which a terminal cannot tell from `C-i', on folding a
+section; the fold stays on the `<tab>' key a graphical frame sends."
   (evil-define-key* 'normal memex-session-mode-map
+                    (kbd "C-o") #'evil-jump-backward
+                    (kbd "C-i") #'evil-jump-forward
+                    [C-i] #'evil-jump-forward
+                    (kbd "<tab>") #'magit-section-toggle
                     (kbd "M-n") #'memex-view-next-record
                     (kbd "M-p") #'memex-view-previous-record
                     (kbd "g TAB") #'memex-view-toggle-tool-content
@@ -58,10 +73,47 @@ the transcript borrowed rather than handing it back."
                     (kbd "g s") #'memex-view-search-in-session
                     (kbd "g r") #'memex-herdr-resume
                     (kbd "g a") #'memex-anchor-show
+                    (kbd "a") #'memex-anchor-show
+                    (kbd "m") #'memex-anchor-message
                     (kbd "q") #'memex-view-quit
                     (kbd "g Q") #'memex-view-quit))
 
 (with-eval-after-load 'evil (memex-evil-setup))
+
+(declare-function evil-range "evil-common" (beg end &optional type &rest properties))
+
+(defun memex-evil--range (class inner type)
+  "Return the evil range of the CLASS section at point, INNER or whole.
+TYPE is the type the operator asked for, else the text is charwise."
+  (pcase (memex-view-section-bounds class inner)
+    (`(,beg . ,end) (evil-range beg end (or type 'exclusive)))
+    (_ (user-error "No %s at point"
+                   (if (eq class 'memex-view-tool-section) "tool block" "message")))))
+
+(defconst memex-evil-text-objects
+  '((memex-evil-inner-message "i m" memex-view-record-section t)
+    (memex-evil-a-message "a m" memex-view-record-section nil)
+    (memex-evil-inner-tool "i t" memex-view-tool-section t)
+    (memex-evil-a-tool "a t" memex-view-tool-section nil))
+  "The viewer's text objects: command, key, the section it selects, inner.
+`m' is one entry of the transcript and `t' a block of what a tool was
+given or returned; the inner object leaves out the heading.")
+
+(defun memex-evil-text-objects-setup ()
+  "Define the viewer's text objects and bind them in its own keymap.
+They are bound for operator and visual state on the viewer's map alone,
+so evil's own `i t' and `a t' keep selecting tags everywhere else.
+Defined only once evil is loaded, since the definition is evil's macro."
+  (pcase-dolist (`(,name ,key ,class ,inner) memex-evil-text-objects)
+    (eval `(evil-define-text-object ,name (_count &optional _beg _end type)
+             ,(format "Select %s the %s at point."
+                      (if inner "inside" "all of")
+                      (if (eq class 'memex-view-tool-section) "tool block" "message"))
+             (memex-evil--range ',class ,inner type))
+          t)
+    (evil-define-key* '(operator visual) memex-session-mode-map (kbd key) name)))
+
+(with-eval-after-load 'evil (memex-evil-text-objects-setup))
 
 (declare-function transient-suffix-put "transient" (prefix loc prop value))
 (declare-function evil-make-overriding-map "ext:evil-core" (keymap &optional state copy))

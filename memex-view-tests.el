@@ -1167,6 +1167,41 @@ description the agent wrote for one says all of it."
           (should (equal (length (oref magit-root-section children)) 2))))
     (memex-view-tests--cleanup)))
 
+(ert-deftest memex-view-section-bounds-span-a-message-and-a-tool-block ()
+  "A message is its section, heading and all, or the text under the
+heading; a tool block is the same one level down, its body inserted for
+the asking while the entry stays shut."
+  (unwind-protect
+      (let* ((records (memex-view-tests--entry-records))
+             (buffer (memex-view-tests--open records
+                                             memex-view-tests--session-id
+                                             memex-view-tests--source-path)))
+        (with-current-buffer buffer
+          (goto-char (memex-view-tests--position-of "an opening remark"))
+          (pcase-let ((`(,beg . ,end)
+                       (memex-view-section-bounds 'memex-view-record-section t)))
+            (should (equal (buffer-substring-no-properties beg end)
+                           "an opening remark")))
+          (pcase-let ((`(,beg . ,end)
+                       (memex-view-section-bounds 'memex-view-record-section)))
+            (should (< beg (memex-view-tests--position-of "an opening remark") end))
+            (should (equal (oref (magit-section-at beg) start) beg)))
+          (should-not (memex-view-section-bounds 'memex-view-tool-section))
+          (let ((section (memex-view-tests--show-tool-record)))
+            (magit-section-hide section)
+            (goto-char (oref section start))
+            (should (memex-view-section-bounds 'memex-view-record-section t))
+            (should (oref section hidden))
+            (magit-section-show section)
+            (goto-char (memex-view-tests--position-of "stdout"))
+            (pcase-let ((`(,beg . ,end)
+                         (memex-view-section-bounds 'memex-view-tool-section t)))
+              (should (equal (buffer-substring-no-properties beg end)
+                             (mapconcat #'identity '("one" "two" "three")
+                                        (concat "\n" (make-string
+                                                      (* 2 memex-view-indent) ?\s)))))))))
+    (memex-view-tests--cleanup)))
+
 (ert-deftest memex-view-never-echoes-an-argument-back-as-body-text ()
   "A call's text is a copy of its arguments and a result's is a copy of
 its output, so showing both prints everything twice."
