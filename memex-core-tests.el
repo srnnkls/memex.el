@@ -196,12 +196,62 @@ would otherwise never release the wait."
   (should-not (memq 'memex-rpc-error (get 'memex-protocol-error 'error-conditions)))
   (should-not (memq 'memex-transport-error (get 'memex-protocol-error 'error-conditions))))
 
-(ert-deftest memex-core-fails-fast-when-the-executable-is-missing ()
-  (let ((memex-executable "memex-that-is-not-installed"))
-    (cl-letf (((symbol-function 'make-process)
-               (lambda (&rest _) (error "Should not spawn a missing executable"))))
-      (let ((err (should-error (memex-rpc "ping" nil #'ignore) :type 'memex-error)))
-        (should (string-match-p "memex-that-is-not-installed" (format "%S" err)))))))
+(ert-deftest memex-core-a-request-memex-cannot-answer-settles-through-the-errback ()
+  "A missing executable and a request past its deadline fail through the errback.
+Neither signals, messages or leaves a process, stderr pipe or buffer of
+the request live.  The deadline is `memex-rpc-timeout' as it stood when the request was sent."
+  (unwind-protect
+      (let ((baseline (memex-core-tests--rpc-buffers))
+            (observed nil))
+        (let ((memex-executable "memex-that-is-not-installed")
+              (failures nil)
+              (signalled nil)
+              (announced nil))
+          (cl-letf (((symbol-function 'make-process)
+                     (lambda (&rest _) (error "Should not spawn a missing executable")))
+                    ((symbol-function 'message)
+                     (lambda (&rest args) (push args announced))))
+            (condition-case err
+                (memex-rpc "ping" nil #'ignore (lambda (err) (push err failures)))
+              (error (setq signalled err)))
+            (memex-core-tests--pump 0.2))
+          (push (list :missing
+                      signalled
+                      (length failures)
+                      (and failures
+                           (memq 'memex-error (get (caar failures) 'error-conditions))
+                           t)
+                      (and (string-match-p "memex-that-is-not-installed"
+                                           (format "%S" failures))
+                           t)
+                      announced)
+                observed))
+        (let* ((memex-executable (memex-core-tests--stub "cat > /dev/null\nexec sleep 30\n"))
+               (failures nil)
+               (payload 'pending)
+               (deadline (+ (float-time) 3.0)))
+          (let ((memex-rpc-timeout 0.3))
+            (memex-rpc "ping" nil
+                       (lambda (value) (setq payload value))
+                       (lambda (err) (push err failures))))
+          (while (and (null failures) (< (float-time) deadline))
+            (accept-process-output nil 0.05))
+          (push (list :deadline
+                      (length failures)
+                      (and failures
+                           (memq 'memex-error (get (caar failures) 'error-conditions))
+                           t)
+                      payload
+                      (memex-core-tests--running-p)
+                      (= (memex-core-tests--rpc-buffers) baseline))
+                observed))
+        (should (equal (nreverse observed)
+                       '((:missing nil 1 t t nil)
+                         (:deadline 1 t pending nil t)))))
+    (memex-core-tests--cleanup)))
+
+(ert-deftest memex-core-rpc-takes-an-optional-deadline-after-the-errback ()
+  (should (equal (func-arity 'memex-rpc) '(3 . 5))))
 
 (ert-deftest memex-core-sends-the-envelope-on-stdin-and-returns-the-payload ()
   (unwind-protect
@@ -263,6 +313,49 @@ would otherwise never release the wait."
           (should (assq 'cwd context))
           (should-not (alist-get 'cwd context))
           (should-not (eq (alist-get 'cwd context) :null))))
+    (memex-core-tests--cleanup)))
+
+(ert-deftest memex-core-dispatches-once-the-stderr-pipe-closes-or-the-grace-ends ()
+  "memex's stderr can outlive its process in a child that still holds it.
+The request is dispatched once, with what reached stderr: after the pipe
+closes when that comes soon after the exit, at the grace timer when the
+pipe stays open.  Nothing waits on the pipe or probes the binary."
+  (unwind-protect
+      (let ((accept (symbol-function 'accept-process-output))
+            (native-comp-enable-subr-trampolines nil)
+            (waits nil)
+            (outcomes nil))
+        (cl-letf (((symbol-function 'accept-process-output)
+                   (lambda (&rest args)
+                     (push 'accept-process-output waits)
+                     (apply accept args)))
+                  ((symbol-function 'call-process)
+                   (lambda (&rest _) (push 'call-process waits) 1)))
+          (pcase-dolist (`(,hold ,bound) '((0.1 2.0) (5 3.0)))
+            (let ((memex-executable
+                   (memex-core-tests--stub
+                    (format (concat "cat > /dev/null\n"
+                                    "printf 'early\\n' >&2\n"
+                                    "( sleep %s; printf 'late\\n' >&2 ) < /dev/null > /dev/null &\n"
+                                    "exit 1\n")
+                            hold)))
+                  (calls nil)
+                  (deadline (+ (float-time) bound)))
+              (memex-rpc "search" '((spec . ((limit . 20))))
+                         (lambda (value) (push (list :callback value) calls))
+                         (lambda (err) (push (list :errback (car err)
+                                                   (plist-get (cdr err) :stderr))
+                                             calls)))
+              (while (and (null calls) (< (float-time) deadline))
+                (funcall accept nil 0.05))
+              (let ((settled (+ (float-time) 1.5)))
+                (while (< (float-time) settled)
+                  (funcall accept nil 0.05)))
+              (push calls outcomes))))
+        (should (equal (list waits (nreverse outcomes))
+                       '(nil
+                         (((:errback memex-transport-error "early\nlate\n"))
+                          ((:errback memex-transport-error "early\n")))))))
     (memex-core-tests--cleanup)))
 
 (ert-deftest memex-core-error-payload-on-zero-exit-is-not-a-transport-failure ()
@@ -554,6 +647,70 @@ synchronous caller polling until its own deadline."
                                    #'ignore)))
           (should (memex-core-tests--wait (lambda () (not (eq payload 'pending)))))
           (should-not (memex-cancel-rpc process))))
+    (memex-core-tests--cleanup)))
+
+(defun memex-core-tests--new-timers (before)
+  "Return the timers in `timer-list' that were not in BEFORE.
+The undo boundary timer that inserting process output arms is left out."
+  (cl-remove-if (lambda (timer)
+                  (or (memq timer before)
+                      (eq (timer--function timer) 'undo-auto--boundary-timer)))
+                timer-list))
+
+(ert-deftest memex-core-cancel-in-the-stderr-grace-calls-nothing-and-leaves-nothing ()
+  "A request whose memex exited while a child holds its stderr is still unsettled.
+Cancelling it then calls neither continuation and leaves no process,
+pipe, buffer or timer of the request live."
+  (unwind-protect
+      (let* ((memex-executable
+              (memex-core-tests--stub
+               (concat "cat > /dev/null\n"
+                       "printf 'early\\n' >&2\n"
+                       "( sleep 2; printf 'late\\n' >&2 ) < /dev/null > /dev/null &\n"
+                       "exit 1\n")))
+             (baseline (memex-core-tests--rpc-buffers))
+             (timers timer-list)
+             (calls nil)
+             (process (memex-rpc "ping" nil
+                                 (lambda (value) (push (list :callback value) calls))
+                                 (lambda (err) (push (list :errback (car err)) calls)))))
+        (should (memex-core-tests--wait (lambda () (not (process-live-p process))) 3.0))
+        (should (memex-cancel-rpc process))
+        (memex-core-tests--pump 1.5)
+        (should (equal (list calls
+                             (memex-core-tests--running-p)
+                             (= (memex-core-tests--rpc-buffers) baseline)
+                             (memex-core-tests--new-timers timers))
+                       '(nil nil t nil))))
+    (memex-core-tests--cleanup)))
+
+(ert-deftest memex-core-a-deadline-settle-leaves-no-timer ()
+  (unwind-protect
+      (let* ((memex-executable (memex-core-tests--stub "cat > /dev/null\nexec sleep 30\n"))
+             (timers timer-list)
+             (failures nil))
+        (memex-rpc "ping" nil #'ignore (lambda (err) (push err failures)) 0.3)
+        (should (memex-core-tests--wait (lambda () failures) 3.0))
+        (should (equal (list (length failures)
+                             (memex-core-tests--new-timers timers))
+                       '(1 nil))))
+    (memex-core-tests--cleanup)))
+
+(ert-deftest memex-core-a-send-error-settles-once-and-leaves-nothing ()
+  (unwind-protect
+      (let* ((memex-executable (memex-core-tests--stub "cat > /dev/null\nexec sleep 30\n"))
+             (baseline (memex-core-tests--rpc-buffers))
+             (timers timer-list)
+             (failures nil))
+        (cl-letf (((symbol-function 'process-send-eof)
+                   (lambda (&rest _) (error "Broken pipe"))))
+          (memex-rpc "ping" nil #'ignore (lambda (err) (push (car err) failures)) 0.3))
+        (memex-core-tests--pump 1.0)
+        (should (equal (list failures
+                             (memex-core-tests--running-p)
+                             (= (memex-core-tests--rpc-buffers) baseline)
+                             (memex-core-tests--new-timers timers))
+                       '((memex-transport-error) nil t nil))))
     (memex-core-tests--cleanup)))
 
 (ert-deftest memex-core-live-ping-answers-with-protocol-1 ()
