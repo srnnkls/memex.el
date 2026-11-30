@@ -15,14 +15,14 @@
 (source 'nongnu)
 (source 'melpa)
 
-;; Every eask call rebuilds lectio from its clone under .eask with git.  A
-;; git hook exports GIT_DIR and GIT_INDEX_FILE, which would point those git
-;; calls at this checkout instead.
+;; `eask lint indent' installs any dependency that is missing, and installing
+;; lectio clones it with git.  A git hook exports GIT_DIR and GIT_INDEX_FILE,
+;; which would point that clone at this checkout instead.
 (dolist (variable '("GIT_DIR" "GIT_INDEX_FILE" "GIT_WORK_TREE"))
   (setenv variable))
 
 (depends-on "emacs" "29.1")
-(depends-on "lectio" :repo "srnnkls/lectio" :fetcher 'github)
+(depends-on "lectio" :vc "https://github.com/srnnkls/lectio")
 (depends-on "magit-section" "4.0.0")
 (depends-on "transient" "0.9.0")
 

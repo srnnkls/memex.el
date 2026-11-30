@@ -2,10 +2,6 @@ amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.
 import ".loqui/hk/gate.pkl"
 import ".loqui/hk/elisp.pkl"
 
-// Every eask call rewrites the recipe of lectio, a :repo dependency, under
-// .eask; two at once fail on its file lock.
-jobs = 1
-
 // The soft integrations' package lint runs without --strict; see the
 // package-lint script in Eask.
 local fast = (elisp.fast) {
