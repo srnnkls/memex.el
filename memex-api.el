@@ -33,7 +33,7 @@
   "Largest number of session pages memex serves in one batch.")
 
 (define-error 'memex-api-limit-error "memex request exceeds a cap"
-  '(memex-error user-error))
+              '(memex-error user-error))
 
 (defun memex-api--wire (value)
   "Return VALUE as memex spells it on the wire.

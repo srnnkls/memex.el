@@ -920,7 +920,7 @@ is the move a reader makes over and over, and it is bound on its own."
 ;;;###autoload (autoload 'memex-view-filter "memex-view" nil t)
 (transient-define-prefix memex-view-filter ()
   "Choose how much of each kind of entry this transcript shows."
-  [:description "Show the whole entry, its heading alone, or none of it"
+  ["Show the whole entry, its heading alone, or none of it"
    ("u" memex-view-cycle-human)
    ("a" memex-view-cycle-assistant)
    ("t" memex-view-cycle-tool)

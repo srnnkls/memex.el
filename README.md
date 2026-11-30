@@ -48,11 +48,13 @@ https://github.com/srnnkls/memex.el. On Doom Emacs, add both to `packages.el`:
 (package! memex :recipe (:host github :repo "srnnkls/memex.el"))
 ```
 
-Each integration is a file of its own and loads only where its partner does:
+Each integration is a file of its own and loads only where its partner does. memex-embark.el and
+memex-evil.el require embark and evil, and loading either is what enables it:
 
 ```elisp
 (use-package memex-anchor :after memex-view)  ; `a' or `C-c C-a' in a transcript opens the live agent
-(use-package memex-herdr :after herdr)        ; resume in herdr, keys in herdr's dashboard
+(use-package memex-herdr :after herdr         ; resume in herdr, keys in herdr's transient and dashboard
+  :config (memex-herdr-setup))
 (use-package memex-org :after org)            ; `memex:' links and capture
 (use-package memex-embark :after embark)      ; actions on memex candidates
 (use-package memex-evil :after evil)          ; normal-state keys in the viewer
@@ -131,11 +133,15 @@ package archive, so link a checkout of it before installing the other dependenci
 
 ```sh
 eask link add lectio ~/projects/lectio
-eask install-deps
+eask install-deps --dev
+mise install                  # tools, and git hooks through hk
+mise run loqui:check          # every check: compile, lint, ERT
 eask run script test          # every suite under ERT
-eask lint checkdoc --strict   # docstrings
-eask compile                  # byte-compile, warnings as errors
 ```
+
+`hk.pkl` holds the checks, on top of the [loqui](https://github.com/srnnkls/loqui) Emacs Lisp
+blueprint. A commit runs the fast ones, a push runs all of them, and CI runs `mise run loqui:check`
+on Emacs 29.1 and 30.1 on Linux, macOS and Windows.
 
 Three tests ask the installed memex whether it still speaks the wire format the fixtures record:
 the recorded-payload contract, the API round trip and the core `ping`. Each skips itself when

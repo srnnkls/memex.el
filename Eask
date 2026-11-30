@@ -15,17 +15,31 @@
 (source 'nongnu)
 (source 'melpa)
 
+;; `eask lint indent' installs any dependency that is missing, and installing
+;; lectio clones it with git.  A git hook exports GIT_DIR and GIT_INDEX_FILE,
+;; which would point that clone at this checkout instead.
+(dolist (variable '("GIT_DIR" "GIT_INDEX_FILE" "GIT_WORK_TREE"))
+  (setenv variable))
+
+;; Cloning lectio would also record its checkout in the project list, a file
+;; outside .eask.
+(setq package-vc-register-as-project nil)
+
 (depends-on "emacs" "29.1")
-(depends-on "lectio" :repo "srnnkls/lectio" :fetcher 'github)
+(depends-on "lectio" :vc "https://github.com/srnnkls/lectio")
 (depends-on "magit-section" "4.0.0")
 (depends-on "transient" "0.9.0")
 
 ;; The aggregate suite exercises the fallback where Consult cannot be loaded.
 ;; Installing it in that test environment changes five tests to the live path.
+;;
+;; `eask lint package' installs a missing package-lint into eask's global
+;; directory, and the package list it then lints against has lost lectio.
 (development
  (depends-on "embark")
  (depends-on "evil")
- (depends-on "marginalia"))
+ (depends-on "marginalia")
+ (depends-on "package-lint"))
 
 (load-paths ".")
 
@@ -36,17 +50,8 @@
   '("memex-tests.el")
   "File spec for the aggregate ERT suite, which loads every other suite.")
 
-(script "test"
-        (let* ((default-directory (file-name-directory load-file-name))
-               (files (eask-expand-file-specs memex-test-file-spec)))
-          (unless files
-            (error "No test file matches %S under %s"
-                   memex-test-file-spec default-directory))
-          (mapconcat #'identity
-                     (cons "eask test ert"
-                           (mapcar #'shell-quote-argument files))
-                     " ")))
+(load (expand-file-name ".loqui/elisp/strict.el"
+                        (file-name-directory load-file-name))
+      nil t)
 
-(add-hook 'eask-before-compile-hook
-          (lambda ()
-            (setq byte-compile-error-on-warn t)))
+(script "test" (loqui-eask-command "eask test ert" memex-test-file-spec))

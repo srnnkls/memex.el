@@ -9,12 +9,12 @@
 ;; Run with:
 ;;   emacs -Q --batch -L . -l memex-embark-tests.el -f ert-run-tests-batch-and-exit
 ;;
-;; embark and marginalia are external packages and are not on the batch load
-;; path, so what `memex-embark-setup' registers is asserted against stubbed
-;; registries rather than against a loaded embark.  The one test that does load
-;; the embark installed on this machine drives `embark--act' for real: it is
-;; what proves an action receives the candidate with its text properties still
-;; on it, which every other test here assumes.
+;; memex-embark.el requires embark, so every test that loads it skips where
+;; embark is not installed.  What `memex-embark-setup' registers is asserted
+;; against stubbed registries, marginalia's and nerd-icons' among them.  One
+;; test drives `embark--act' for real: it is what proves an action receives
+;; the candidate with its text properties still on it, which every other test
+;; here assumes.
 
 ;;; Code:
 
@@ -31,17 +31,6 @@
 (defvar embark-general-map)
 (defvar marginalia-annotators)
 (defvar nerd-icons-completion-category-icons)
-
-(defconst memex-embark-tests--load
-  (list :embark-before (featurep 'embark)
-        :loaded (ignore-errors (require 'memex-embark nil t))
-        :embark-after (featurep 'embark)
-        :marginalia-after (featurep 'marginalia)
-        :general-map (boundp 'embark-general-map))
-  "What loading memex-embark.el did, captured as this file loads.
-Taken here rather than in the test body because the end-to-end test
-loads embark for real, and a later run of the degradation test would
-otherwise read that as memex-embark.el having pulled embark in.")
 
 (declare-function memex-embark-setup "memex-embark")
 (declare-function memex-embark-copy-record-id "memex-embark")
@@ -165,6 +154,11 @@ subprocess."
         (add-to-list 'load-path build))))
   (unless (require 'embark nil t) (ert-skip "embark did not load")))
 
+(defun memex-embark-tests--require ()
+  "Load memex-embark.el over the embark installed here, or skip the calling test."
+  (memex-embark-tests--embark-or-skip)
+  (should (require 'memex-embark nil t)))
+
 (ert-deftest memex-embark-actions-are-plain-functions-of-the-candidate ()
   "The six actions are functions, never commands, and the maps bind those only.
 Embark hands a command action `substring-no-properties' of the target
@@ -174,7 +168,7 @@ non-interactive action of one argument is handed the candidate itself.
 `memex-herdr-resume' carries an interactive spec of its own for MXE-009,
 so binding it into a map directly is that same defect: the map may bind
 memex's wrapper and nothing else memex owns."
-  (should (require 'memex-embark nil t))
+  (memex-embark-tests--require)
   (memex-embark-tests--registration)
   (dolist (action memex-embark-tests--actions)
     (should (fboundp action))
@@ -195,7 +189,7 @@ The transcript takes the session's compound key and the record's
 instead of at the record acted on.  Resume and capture take the record
 itself, usage the record's project.  The copied id is the printed form
 of the integer memex sends, as `kill-new' signals on a number."
-  (should (require 'memex-embark nil t))
+  (memex-embark-tests--require)
   (cl-loop
    for record in memex-embark-tests--records
    for candidate in memex-embark-tests--candidates do
@@ -219,28 +213,14 @@ of the integer memex sends, as `kill-new' signals on a number."
                     (list (alist-get 'project record))))
      (should (equal (alist-get 'memex-org-capture calls) (list record))))))
 
-(ert-deftest memex-embark-degrades-with-neither-embark-nor-marginalia-installed ()
-  "memex-embark.el loads with neither package installed and registers nothing.
-Nothing may be defined at load time that needs `embark-general-map': it
-is void without embark, and the package has to load anyway.  The
-registration is deferred instead, through the cookied form the autoload
-file carries and the cookie on the entry point it calls - without the
-second one that form reaches a function no one has loaded."
-  (should (eq (plist-get memex-embark-tests--load :loaded) 'memex-embark))
-  (should-not (plist-get memex-embark-tests--load :embark-before))
-  (should-not (plist-get memex-embark-tests--load :embark-after))
-  (should-not (plist-get memex-embark-tests--load :marginalia-after))
-  (should-not (plist-get memex-embark-tests--load :general-map))
-  (should (fboundp 'memex-embark-setup))
-  (let ((source (with-temp-buffer
-                  (insert-file-contents (locate-library "memex-embark.el"))
-                  (buffer-string))))
-    (should (string-match-p
-             (concat ";;;###autoload[[:space:]]+(with-eval-after-load[[:space:]]+"
-                     "'embark[[:space:]]+(memex-embark-setup))")
-             source))
-    (should (string-match-p ";;;###autoload[[:space:]]+(defun memex-embark-setup "
-                            source))))
+(ert-deftest memex-embark-registers-with-embark-as-it-loads ()
+  "Loading memex-embark.el loads embark and offers it memex's categories.
+The file requires embark at its top and registers both keymaps there,
+so loading it is the whole of enabling the integration."
+  (memex-embark-tests--require)
+  (should (featurep 'embark))
+  (dolist (category '(memex-record memex-session memex-project))
+    (should (alist-get category embark-keymap-alist))))
 
 (ert-deftest memex-embark-registers-two-keymaps-and-the-record-annotator ()
   "Both record-shaped categories share one keymap; projects get their own.
@@ -256,9 +236,8 @@ embark's own verbs - select, act-all, collect, export, insert, become
 and the isearch pair.  The registration is also asked for with
 `marginalia-annotators' void, which is how it stands for the user who
 has embark and not marginalia: reaching for it unguarded signals out of
-the `with-eval-after-load' form embark runs it from, and embark itself
-then fails to load."
-  (should (require 'memex-embark nil t))
+loading memex-embark.el."
+  (memex-embark-tests--require)
   (dolist (marginalia '(nil t))
     (let ((registration (memex-embark-tests--registration marginalia)))
       (should (equal (memex-embark-tests--maps-for 'memex-record registration)
@@ -283,7 +262,7 @@ then fails to load."
   "A `memex-project' candidate is its project name and carries no record.
 Recovering a record from it answers nil, and a nil project reports on
 every project instead of the one acted on."
-  (should (require 'memex-embark nil t))
+  (memex-embark-tests--require)
   (dolist (project '("memex.el" "sibling/other-project"))
     (let ((calls (memex-embark-tests--calls
                   (lambda () (memex-embark-usage project)))))
@@ -298,7 +277,7 @@ registry `memex-view-session-buffer' derives, and the next open of the
 session would render the whole transcript into it (AD-6).  The buffer
 also has to reach a window - built, filled and handed back without being
 shown, the keypress looks to the user like it did nothing."
-  (should (require 'memex-embark nil t))
+  (memex-embark-tests--require)
   (unwind-protect
       (cl-loop
        for record in memex-embark-tests--records
@@ -330,8 +309,7 @@ This is the assumption the rest of the file rests on, taken from embark
 rather than asserted about it: `embark--act' strips the properties off a
 target bound for a command and leaves them on for a function, so the
 `doc_id' reaching the kill ring is proof the record survived the trip."
-  (memex-embark-tests--embark-or-skip)
-  (should (require 'memex-embark nil t))
+  (memex-embark-tests--require)
   (memex-embark-setup)
   (let ((record (car memex-embark-tests--records))
         (candidate (car memex-embark-tests--candidates))
@@ -352,7 +330,7 @@ icon name and a face, taken as the first three of the entry's `cdr'
 \(nerd-icons-completion.el:111-117).  The names are asserted rather
 than resolved, since nerd-icons is no more on the batch load path than
 embark is."
-  (should (require 'memex-embark nil t))
+  (memex-embark-tests--require)
   (let ((embark-keymap-alist nil)
         (embark-general-map (make-sparse-keymap)))
     (cl-progv '(nerd-icons-completion-category-icons) '(nil)

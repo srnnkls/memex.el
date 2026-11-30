@@ -1,2 +1,2 @@
-[tools]
-hk = "latest"
+[tasks.loqui]
+file = "git::https://github.com/srnnkls/loqui.git//bin/loqui?ref=main"

@@ -282,7 +282,7 @@ an ellipsis."
           ((< width 3) (string-trim (truncate-string-to-width line width)))
           (match (memex-search--window line (car match) (cdr match) width))
           (t (string-trim (concat (truncate-string-to-width line (- width 3))
-                                 "..."))))))
+                                  "..."))))))
 
 (defun memex-search--group (hits)
   "Return the (SCORE RECORD) pairs of HITS bucketed by session.
@@ -378,7 +378,7 @@ as an age rather than as a date and is the one thing beside the row."
           (setq start (match-end 0)))))
     (concat
      (memex-search--column (alist-get 'project record) project-width
-                          'font-lock-function-name-face)
+                           'font-lock-function-name-face)
      "  "
      (memex-search--column
       (memex-completion--join (alist-get 'source record)
@@ -618,28 +618,28 @@ reporting the kill as a transport failure on every keystroke."
              (let ((current generation))
                (setq request
                      (apply #'memex-api-search
-                      action
-                      (lambda (hits)
-                        (when (= current generation)
-                          (funcall sink 'flush)
-                          (when-let* ((candidates
-                                       (memex-search--candidates hits
-                                                                 action)))
-                            (funcall sink candidates))
-                          (funcall sink 'refresh)))
-                      :errback
-                      (lambda (failure)
-                        (when (= current generation)
-                          (funcall sink 'flush)
-                          (funcall sink 'refresh)
-                          (message "memex search: %s"
-                                   (or (plist-get (cdr failure) :message)
-                                       (error-message-string failure)))))
-                      :mode mode :limit (memex-search--candidate-limit)
-                      :text-limit (memex-search--text-limit)
-                      :roles (memex-search--roles)
-                      (and memex-search--scope
-                           (list :session-scope memex-search--scope))))))))))))
+                            action
+                            (lambda (hits)
+                              (when (= current generation)
+                                (funcall sink 'flush)
+                                (when-let* ((candidates
+                                             (memex-search--candidates hits
+                                                                       action)))
+                                  (funcall sink candidates))
+                                (funcall sink 'refresh)))
+                            :errback
+                            (lambda (failure)
+                              (when (= current generation)
+                                (funcall sink 'flush)
+                                (funcall sink 'refresh)
+                                (message "memex search: %s"
+                                         (or (plist-get (cdr failure) :message)
+                                             (error-message-string failure)))))
+                            :mode mode :limit (memex-search--candidate-limit)
+                            :text-limit (memex-search--text-limit)
+                            :roles (memex-search--roles)
+                            (and memex-search--scope
+                                 (list :session-scope memex-search--scope))))))))))))
 
 (defun memex-search--next-mode (mode)
   "Return the mode following MODE in `memex-search-modes'."
@@ -736,7 +736,7 @@ Each role goes in or out at one key while the menu stays up, so a set of
 any size costs one new query.  Memex takes the set and applies it in the
 index, so the page that comes back is a page of these roles rather than a
 page of the corpus with the rest of it dropped."
-  [:description "Roles the search asks for"
+  ["Roles the search asks for"
    ("u" memex-search-toggle-role-user)
    ("a" memex-search-toggle-role-assistant)
    ("c" memex-search-toggle-role-tool-use)
@@ -822,7 +822,7 @@ Grouped, the answer is one summary record per session."
                (lambda (callback errback)
                  (apply #'memex-api-search query callback :errback errback
                         :mode mode :limit (memex-search--candidate-limit)
-                      :text-limit (memex-search--text-limit)
+                        :text-limit (memex-search--text-limit)
                         :roles (memex-search--roles)
                         (and memex-search--scope
                              (list :session-scope memex-search--scope)))))))
