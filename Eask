@@ -21,6 +21,10 @@
 (dolist (variable '("GIT_DIR" "GIT_INDEX_FILE" "GIT_WORK_TREE"))
   (setenv variable))
 
+;; Cloning lectio would also record its checkout in the project list, a file
+;; outside .eask.
+(setq package-vc-register-as-project nil)
+
 (depends-on "emacs" "29.1")
 (depends-on "lectio" :vc "https://github.com/srnnkls/lectio")
 (depends-on "magit-section" "4.0.0")
@@ -28,10 +32,14 @@
 
 ;; The aggregate suite exercises the fallback where Consult cannot be loaded.
 ;; Installing it in that test environment changes five tests to the live path.
+;;
+;; `eask lint package' installs a missing package-lint into eask's global
+;; directory, and the package list it then lints against has lost lectio.
 (development
  (depends-on "embark")
  (depends-on "evil")
- (depends-on "marginalia"))
+ (depends-on "marginalia")
+ (depends-on "package-lint"))
 
 (load-paths ".")
 

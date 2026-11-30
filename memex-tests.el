@@ -237,7 +237,7 @@ this one has loaded every suite and with them the integrations."
                                            '(embark evil herdr))))))
          (arguments (append '("-Q" "--batch")
                             (mapcan (lambda (directory) (list "-L" directory))
-                                    (reverse load-path))
+                                    load-path)
                             (list "--eval" (prin1-to-string form))))
          (output nil)
          (status (with-temp-buffer
