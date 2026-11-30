@@ -33,7 +33,11 @@ jobs:
         with:
           version: ${{ matrix.emacs-version }}
 
+      # 2026.11.15 is the first mise whose install reads past the loqui remote
+      # task on Windows (jdx/mise#16053).
       - uses: jdx/mise-action@v5
+        with:
+          version: 2026.11.15
 
       # Eask counts a built-in package as installed whatever its version, so
       # the transient Emacs 29 and 30 ship would stand in for the one declared.
