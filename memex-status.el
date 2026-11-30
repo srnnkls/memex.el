@@ -751,8 +751,8 @@ Every suffix here is bound directly in `memex-status-mode-map' as well."
      :description memex-status--limit-description)
     ("g" "refresh" memex-status-refresh)]]
   [:class transient-row
-   ("?" "close" transient-quit-one)
-   ("q" "quit dashboard" quit-window)])
+          ("?" "close" transient-quit-one)
+          ("q" "quit dashboard" quit-window)])
 
 (provide 'memex-status)
 ;;; memex-status.el ends here

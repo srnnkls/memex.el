@@ -24,8 +24,7 @@
   #'lectio-render-all "0.2.0")
 (define-obsolete-function-alias 'memex-markdown-html
   #'lectio-html "0.2.0")
-(define-obsolete-face-alias 'memex-markdown-code
-  'lectio-code "0.2.0")
+(define-obsolete-face-alias 'memex-markdown-code 'lectio-code "0.2.0")
 
 (provide 'memex-markdown)
 ;;; memex-markdown.el ends here
