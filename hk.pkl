@@ -2,16 +2,7 @@ amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.
 import ".loqui/hk/gate.pkl"
 import ".loqui/hk/elisp.pkl"
 
-// The soft integrations' package lint runs without --strict; see the
-// package-lint script in Eask.
-local fast = (elisp.fast) {
-  ["elisp-lint"] {
-    check = (elisp.fast["elisp-lint"].check as String)
-      .replaceLast("eask lint package --strict", "eask run script package-lint")
-  }
-}
-
 hooks {
-  ...gate.standard(fast, elisp.heavy, elisp.fixers)
+  ...gate.standard(elisp.fast, elisp.heavy, elisp.fixers)
   ...gate.postCheckout
 }

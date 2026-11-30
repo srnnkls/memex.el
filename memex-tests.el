@@ -224,5 +224,29 @@ is run."
           (should-not (memex-herdr-tests--reported-p "indexed no session")))
       (delete-file path))))
 
+(ert-deftest memex-tests-loading-memex-loads-none-of-the-integrated-packages ()
+  "Loading memex loads neither embark, evil nor herdr.
+Each integration is a file of its own that requires its package, and
+none of memex's other files requires one.  A fresh Emacs is asked, since
+this one has loaded every suite and with them the integrations."
+  (let* ((features '(memex memex-status memex-herdr memex-anchor memex-org))
+         (form `(progn
+                  (mapc #'require ',features)
+                  (prin1 (delq nil (mapcar (lambda (feature)
+                                             (and (featurep feature) feature))
+                                           '(embark evil herdr))))))
+         (arguments (append '("-Q" "--batch")
+                            (mapcan (lambda (directory) (list "-L" directory))
+                                    (reverse load-path))
+                            (list "--eval" (prin1-to-string form))))
+         (output nil)
+         (status (with-temp-buffer
+                   (prog1 (apply #'call-process
+                                 (expand-file-name invocation-name
+                                                   invocation-directory)
+                                 nil '(t nil) nil arguments)
+                     (setq output (buffer-string))))))
+    (should (equal (list status output) '(0 "nil")))))
+
 (provide 'memex-tests)
 ;;; memex-tests.el ends here

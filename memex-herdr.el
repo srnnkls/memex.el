@@ -28,7 +28,8 @@
 ;;
 ;; herdr and the `+ws-pin' helpers of the user's Doom configuration are
 ;; both optional: each is probed for at call time and its absence costs
-;; only the feature it carries.
+;; only the feature it carries.  `memex-herdr-setup' is what loads herdr,
+;; to put memex in herdr's transient and its dashboard.
 
 ;;; Code:
 
@@ -366,18 +367,17 @@ BUFFER defaults to the current one and is an attached herdr terminal."
 
 ;;;###autoload
 (defun memex-herdr-setup ()
-  "Offer an attached agent's transcript from herdr's own transient.
-Absent herdr the command remains, reachable by name; this only puts it
-where the rest of the agent commands are.  Herdr binds `x' to stopping an
-agent, so the transcript goes under `v'."
-  (when (and (fboundp 'transient-append-suffix)
-             (not (ignore-errors (transient-get-suffix 'herdr-transient "v"))))
+  "Offer memex from herdr's own transient and from its dashboard.
+This loads both.  An attached agent's transcript goes next to the rest
+of the agent commands; herdr binds `x' to stopping an agent, so the
+transcript goes under `v'.  The dashboard's searches are installed by
+`memex-herdr-install-dashboard'."
+  (require 'herdr-transient)
+  (unless (ignore-errors (transient-get-suffix 'herdr-transient "v"))
     (ignore-errors
       (transient-append-suffix 'herdr-transient "i"
-        '("v" "memex transcript" memex-herdr-open-agent-session)))))
-
-(with-eval-after-load 'herdr-transient (memex-herdr-setup))
-;;;###autoload (with-eval-after-load 'herdr-transient (memex-herdr-setup))
+        '("v" "memex transcript" memex-herdr-open-agent-session))))
+  (memex-herdr-install-dashboard))
 
 ;;;; The dashboard's own searches
 
@@ -532,21 +532,17 @@ has had its say does not undo it."
 
 ;;;###autoload
 (defun memex-herdr-install-dashboard ()
-  "Offer memex's search commands from herdr's dashboard, where herdr is installed.
+  "Offer memex's search commands from herdr's dashboard, loading it.
 The dashboard knows nothing of memex; what it offers is a keymap and a
 transient, and this is memex taking both up."
+  (require 'herdr-status)
   (memex-herdr-install-keys)
-  (when (and (fboundp 'transient-append-suffix)
-             (not (ignore-errors
-                    (transient-get-suffix 'herdr-status-dispatch "m"))))
+  (unless (ignore-errors (transient-get-suffix 'herdr-status-dispatch "m"))
     (ignore-errors
       (transient-append-suffix 'herdr-status-dispatch '(0 -1)
         ["Search"
          ("s" "search" memex-herdr-search)
          ("m" "memex" memex-herdr-dispatch)]))))
-
-(with-eval-after-load 'herdr-status (memex-herdr-install-dashboard))
-;;;###autoload (with-eval-after-load 'herdr-status (memex-herdr-install-dashboard))
 
 (provide 'memex-herdr)
 ;;; memex-herdr.el ends here

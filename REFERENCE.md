@@ -146,7 +146,7 @@ keys (`TAB`, `S-TAB`, `1` to `4`, `M-1` to `M-4`, `^`) work too.
 
 ### Transcript under evil
 
-memex-evil.el binds these in normal state in `memex-session-mode-map` once evil loads.
+memex-evil.el binds these in normal state in `memex-session-mode-map` as it loads.
 
 | Key | Command |
 | --- | --- |
@@ -181,7 +181,7 @@ memex-evil.el binds these in normal state in `memex-session-mode-map` once evil 
 
 ### herdr
 
-memex-herdr.el adds these where herdr.el is loaded:
+`memex-herdr-setup` adds these, loading `herdr-transient` and `herdr-status`:
 
 | Where | Key | Command |
 | --- | --- | --- |

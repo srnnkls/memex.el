@@ -9,8 +9,9 @@
 ;; Run with:
 ;;   emacs -Q --batch -L . -l memex-evil-tests.el -f ert-run-tests-batch-and-exit
 ;;
-;; evil is an external package and is not on the batch load path, so the
-;; bindings are asserted as a request rather than as a keymap lookup.
+;; memex-evil.el requires evil, so every test that loads it skips where evil
+;; is not installed.  The bindings are asserted as a request rather than as a
+;; keymap lookup, except where a test drives evil normal state for real.
 
 ;;; Code:
 
@@ -94,18 +95,21 @@ Each element is (KEY-DESCRIPTION KEYMAP . DEFINITION)."
   (unless (require 'evil nil t)
     (ert-skip "evil did not load")))
 
-(ert-deftest memex-evil-loads-and-degrades-without-evil ()
-  "memex-evil.el loads with no evil installed and leaves the viewer working.
-It pulls in neither evil nor the herdr bridge, and the viewer's own
-keymap keeps the plain bindings `memex-view' put there - the major mode
-stays evil-agnostic.  The herdr assertion reads the delta recorded
-around the file-level load, because memex-tests.el loads every suite
-into one Emacs and memex-herdr-tests.el brings the bridge in."
-  (should (eq (require 'memex-evil nil t) 'memex-evil))
+(defun memex-evil-tests--require ()
+  "Load memex-evil.el over the evil installed here, or skip the calling test."
+  (memex-evil-tests--evil-or-skip)
+  (should (require 'memex-evil nil t)))
+
+(ert-deftest memex-evil-loads-evil-and-leaves-the-viewer-keys-alone ()
+  "memex-evil.el loads evil and leaves the viewer's plain keys working.
+It does not pull in the herdr bridge, and the viewer's own keymap keeps
+the plain bindings `memex-view' put there - the major mode stays
+evil-agnostic.  The herdr assertion reads the delta recorded around the
+file-level load, because memex-tests.el loads every suite into one Emacs
+and memex-herdr-tests.el brings the bridge in."
+  (memex-evil-tests--require)
+  (should (featurep 'evil))
   (should (eq memex-evil-tests--pulled-in-herdr nil))
-  (should (fboundp 'memex-evil-setup))
-  (unless (locate-library "evil")
-    (should-not (featurep 'evil)))
   (let ((buffer (generate-new-buffer " *memex-evil-tests*")))
     (unwind-protect
         (with-current-buffer buffer
@@ -124,7 +128,7 @@ The target has to be invocable, not merely named: a plain `defun' over a
 required RECORD argument is bindable and errors on the first keypress.
 The bridge is required outright rather than probed, so an absent one
 fails the assertion instead of retiring it."
-  (should (require 'memex-evil nil t))
+  (memex-evil-tests--require)
   (should (require 'memex-herdr nil t))
   (should (commandp memex-evil-tests--resume-command))
   (should (rassoc (cons memex-session-mode-map
@@ -133,7 +137,7 @@ fails the assertion instead of retiring it."
 
 (ert-deftest memex-evil-requests-no-binding-for-search-repeat ()
   "Evil's `n' and `N' keep repeating a search in a session buffer."
-  (should (require 'memex-evil nil t))
+  (memex-evil-tests--require)
   (let ((keys (mapcar #'car (memex-evil-tests--bindings 'normal))))
     (should keys)
     (should-not (member "n" keys))
@@ -143,7 +147,7 @@ fails the assertion instead of retiring it."
   "Every viewer verb gets a normal-state key on the session mode's own keymap.
 The keymap is the argument, not the mode symbol: a mode symbol routes to
 `evil-define-minor-mode-key', which never applies to a major mode."
-  (should (require 'memex-evil nil t))
+  (memex-evil-tests--require)
   (let ((bindings (memex-evil-tests--bindings 'normal)))
     (dolist (binding bindings)
       (should (eq (cadr binding) memex-session-mode-map)))
@@ -155,8 +159,7 @@ The keymap is the argument, not the mode symbol: a mode symbol routes to
   "With evil installed, the requested keys really do run the verbs.
 `where-is-internal' drops a key another active map shadows, so a verb
 answers here only if evil normal state leaves memex's key alone."
-  (memex-evil-tests--evil-or-skip)
-  (should (require 'memex-evil nil t))
+  (memex-evil-tests--require)
   (memex-evil-setup)
   (let ((buffer (generate-new-buffer " *memex-evil-tests-live*")))
     (unwind-protect
@@ -179,8 +182,7 @@ answers here only if evil normal state leaves memex's key alone."
 The viewer's mode derives from magit-section's, whose evil bindings lend
 `q' to `quit-window'; a popup framework remapping that command would
 otherwise close a borrowed window instead of handing it back."
-  (memex-evil-tests--evil-or-skip)
-  (should (require 'memex-evil nil t))
+  (memex-evil-tests--require)
   (memex-evil-setup)
   (let* ((parent (evil-get-auxiliary-keymap magit-section-mode-map 'normal t))
          (before (lookup-key parent "q"))

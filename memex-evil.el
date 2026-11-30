@@ -17,16 +17,15 @@
 ;;
 ;; Motion stays evil's own, and so does every key the viewer is given:
 ;; `n' and `N' go on repeating a search, and no other normal-state binding
-;; is displaced either.  Neither evil nor the herdr bridge is loaded by
-;; this file - the bindings are made when evil loads, and resume is reached
-;; through an autoload.
+;; is displaced either.  Loading this file requires evil and makes the
+;; bindings, in the viewer and in the dashboard; the herdr bridge is not
+;; loaded, and resume is reached through an autoload.
 
 ;;; Code:
 
+(require 'evil)
 (require 'memex-view)
-
-(declare-function evil-define-key* "evil-core"
-                  (state keymap key def &rest bindings))
+(require 'memex-status)
 
 (autoload 'memex-herdr-resume "memex-herdr" nil t)
 (autoload 'memex-anchor-show "memex-anchor" nil t)
@@ -47,27 +46,19 @@ magit-section's evil bindings would otherwise lend the viewer is
 `quit-window', and a popup framework that remaps it closes the window
 the transcript borrowed rather than handing it back."
   (evil-define-key* 'normal memex-session-mode-map
-                    (kbd "M-n") #'memex-view-next-record
-                    (kbd "M-p") #'memex-view-previous-record
-                    (kbd "g TAB") #'memex-view-toggle-tool-content
-                    (kbd "g f") #'memex-view-filter
-                    (kbd "g U") #'memex-view-toggle-human
-                    (kbd "g A") #'memex-view-toggle-assistant
-                    (kbd "g T") #'memex-view-toggle-tool
-                    (kbd "g S") #'memex-view-toggle-system
-                    (kbd "g s") #'memex-view-search-in-session
-                    (kbd "g r") #'memex-herdr-resume
-                    (kbd "g a") #'memex-anchor-show
-                    (kbd "q") #'memex-view-quit
-                    (kbd "g Q") #'memex-view-quit))
-
-(with-eval-after-load 'evil (memex-evil-setup))
-
-(declare-function transient-suffix-put "transient" (prefix loc prop value))
-(declare-function evil-make-overriding-map "ext:evil-core" (keymap &optional state copy))
-(defvar evil-normal-state-map)
-(defvar evil-motion-state-map)
-(defvar memex-status-mode-map)
+    (kbd "M-n") #'memex-view-next-record
+    (kbd "M-p") #'memex-view-previous-record
+    (kbd "g TAB") #'memex-view-toggle-tool-content
+    (kbd "g f") #'memex-view-filter
+    (kbd "g U") #'memex-view-toggle-human
+    (kbd "g A") #'memex-view-toggle-assistant
+    (kbd "g T") #'memex-view-toggle-tool
+    (kbd "g S") #'memex-view-toggle-system
+    (kbd "g s") #'memex-view-search-in-session
+    (kbd "g r") #'memex-herdr-resume
+    (kbd "g a") #'memex-anchor-show
+    (kbd "q") #'memex-view-quit
+    (kbd "g Q") #'memex-view-quit))
 
 (defconst memex-evil-status-renames '(("g" . "gr") ("P" . "p"))
   "Dashboard keys that evil's normal state keeps for itself.
@@ -97,8 +88,8 @@ too, since evil consults the keymap itself."
       (evil-define-key* 'normal memex-status-mode-map (kbd moved) command)
       (transient-suffix-put 'memex-status-dispatch command :key moved))))
 
-(with-eval-after-load 'evil
-  (with-eval-after-load 'memex-status (memex-evil-status-setup)))
+(memex-evil-setup)
+(memex-evil-status-setup)
 
 (provide 'memex-evil)
 ;;; memex-evil.el ends here

@@ -48,11 +48,13 @@ https://github.com/srnnkls/memex.el. On Doom Emacs, add both to `packages.el`:
 (package! memex :recipe (:host github :repo "srnnkls/memex.el"))
 ```
 
-Each integration is a file of its own and loads only where its partner does:
+Each integration is a file of its own and loads only where its partner does. memex-embark.el and
+memex-evil.el require embark and evil, and loading either is what enables it:
 
 ```elisp
 (use-package memex-anchor :after memex-view)  ; `a' or `C-c C-a' in a transcript opens the live agent
-(use-package memex-herdr :after herdr)        ; resume in herdr, keys in herdr's dashboard
+(use-package memex-herdr :after herdr         ; resume in herdr, keys in herdr's transient and dashboard
+  :config (memex-herdr-setup))
 (use-package memex-org :after org)            ; `memex:' links and capture
 (use-package memex-embark :after embark)      ; actions on memex candidates
 (use-package memex-evil :after evil)          ; normal-state keys in the viewer

@@ -27,16 +27,16 @@
 ;; a lone record in a buffer the session registry claims, and the next
 ;; open of that session would render the whole transcript over it.
 ;;
-;; Neither embark nor marginalia is required.  `memex-embark-setup' is
-;; reached when embark loads, and asks marginalia for nothing when
-;; marginalia is absent.
+;; Loading this file requires embark and registers both keymaps with it.
+;; Marginalia and nerd-icons-completion stay optional: each is offered
+;; memex's categories where it is loaded, and again whenever its mode is
+;; turned on.
 
 ;;; Code:
 
+(require 'embark)
 (require 'memex-completion)
 
-(defvar embark-general-map)
-(defvar embark-keymap-alist)
 (defvar marginalia-annotators)
 (defvar nerd-icons-completion-category-icons)
 
@@ -147,37 +147,35 @@ an affixation."
   (dolist (entry memex-embark-icons)
     (add-to-list 'nerd-icons-completion-category-icons entry)))
 
-;;;###autoload
+(defun memex-embark--decorate ()
+  "Offer memex's categories to marginalia and nerd-icons, where each is loaded.
+The hook of either package's mode runs this after the mode's own
+setup, which is where a package loaded since `memex-embark-setup' ran
+is first bound."
+  (when (boundp 'marginalia-annotators)
+    (memex-embark--annotate))
+  (when (boundp 'nerd-icons-completion-category-icons)
+    (memex-embark--icons)))
+
 (defun memex-embark-setup ()
   "Offer memex's candidates to embark, and to marginalia where it is loaded.
-Both keymaps take `embark-general-map' as their parent here rather than
-at load time, since without embark that variable is void and this file
-has to load anyway.
+Both keymaps take `embark-general-map' as their parent.
 
-`marginalia-annotators' is written only where it is bound.  Reaching for
-it unguarded signals out of the `with-eval-after-load' form embark runs
-this from, which leaves embark itself half-loaded for a user who has
-embark and not marginalia.  Marginalia loading after this ran is caught
-by the deferred form instead, and `add-to-list' makes the pair
-idempotent for the user whose marginalia was already up."
+`marginalia-annotators' and the nerd-icons registry are written only
+where they are bound, and again from the hook of each package's mode,
+so either package loading after this ran is still offered memex's
+categories.  `add-to-list' makes each registration idempotent."
   (dolist (map (list memex-embark-record-map memex-embark-project-map))
     (set-keymap-parent map embark-general-map))
   (dolist (entry '((memex-record . memex-embark-record-map)
                    (memex-session . memex-embark-record-map)
                    (memex-project . memex-embark-project-map)))
     (add-to-list 'embark-keymap-alist entry))
-  (when (boundp 'marginalia-annotators)
-    (memex-embark--annotate))
-  (with-eval-after-load 'marginalia
-    (memex-embark--annotate))
-  (when (boundp 'nerd-icons-completion-category-icons)
-    (memex-embark--icons))
-  (with-eval-after-load 'nerd-icons-completion
-    (memex-embark--icons)))
+  (memex-embark--decorate)
+  (add-hook 'marginalia-mode-hook #'memex-embark--decorate 90)
+  (add-hook 'nerd-icons-completion-mode-hook #'memex-embark--decorate 90))
 
-(with-eval-after-load 'embark (memex-embark-setup))
-
-;;;###autoload (with-eval-after-load 'embark (memex-embark-setup))
+(memex-embark-setup)
 
 (provide 'memex-embark)
 ;;; memex-embark.el ends here

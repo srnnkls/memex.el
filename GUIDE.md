@@ -354,7 +354,7 @@ while its Emacs window has focus.
 
 ### From herdr to memex
 
-memex-herdr.el adds memex to herdr's own interfaces when both are loaded:
+`memex-herdr-setup` loads herdr's transient and dashboard and adds memex to both:
 
 - In herdr's transient, `v` shows the transcript of the agent attached in the current buffer
   (`memex-herdr-open-agent-session`).

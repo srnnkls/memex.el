@@ -47,22 +47,3 @@
       nil t)
 
 (script "test" (loqui-eask-command "eask test ert" memex-test-file-spec))
-
-;; package-lint flags every `with-eval-after-load', and the embark, evil and
-;; herdr integrations wait on those packages with it so that loading them
-;; pulls none of the three in, which their suites assert
-;; (purcell/package-lint#125).  They are linted without --strict.
-(defconst memex-soft-integration-file-spec
-  '("memex-embark.el" "memex-evil.el" "memex-herdr.el")
-  "File spec for the integrations that wait on an optional package.")
-
-(script "package-lint"
-        (concat
-         (loqui-eask-command
-          "eask lint package --strict"
-          '("memex*.el" (:exclude "memex*-tests.el"
-                                  "memex-embark.el" "memex-evil.el"
-                                  "memex-herdr.el")))
-         " && "
-         (loqui-eask-command "eask lint package"
-                             memex-soft-integration-file-spec)))
