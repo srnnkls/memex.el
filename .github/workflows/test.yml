@@ -6,10 +6,18 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   gate:
     name: ${{ matrix.os }} / Emacs ${{ matrix.emacs-version }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
@@ -22,20 +30,16 @@ jobs:
             emacs-version: snapshot
             experimental: true
 
-    env:
-      # phora, which only syncs the blueprints, publishes no Windows build.
-      MISE_DISABLE_TOOLS: ${{ matrix.os == 'windows-latest' && 'github:srnnkls/phora' || '' }}
-
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: jcs090218/setup-emacs@master
+      - uses: jcs090218/setup-emacs@ffd830bca5865932d99c3d179263d8b0ebdd00c0 # v3
         with:
           version: ${{ matrix.emacs-version }}
 
       # 2026.11.15 is the first mise whose install reads past the loqui remote
       # task on Windows (jdx/mise#16053).
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: 2026.11.15
 
