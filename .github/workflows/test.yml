@@ -7,7 +7,8 @@ on:
     branches: [main]
 
 jobs:
-  test:
+  gate:
+    name: ${{ matrix.os }} / Emacs ${{ matrix.emacs-version }}
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.experimental }}
     strategy:
@@ -21,65 +22,21 @@ jobs:
             emacs-version: snapshot
             experimental: true
 
+    env:
+      # phora, which only syncs the blueprints, publishes no Windows build.
+      MISE_DISABLE_TOOLS: ${{ matrix.os == 'windows-latest' && 'github:srnnkls/phora' || '' }}
+
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: jcs090218/setup-emacs@master
         with:
           version: ${{ matrix.emacs-version }}
 
-      - uses: emacs-eask/setup-eask@master
-        with:
-          version: 'snapshot'
+      - uses: jdx/mise-action@v5
 
       # Eask counts a built-in package as installed whatever its version, so
       # the transient Emacs 29 and 30 ship would stand in for the one declared.
-      - name: Install dependencies
-        run: eask install-deps --dev --force
+      - run: eask install-deps --dev --force
 
-      - name: Compile
-        run: eask compile
-
-      - name: Test
-        run: eask run script test
-
-  lint:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: jcs090218/setup-emacs@master
-        with:
-          version: '30.1'
-
-      - uses: emacs-eask/setup-eask@master
-        with:
-          version: 'snapshot'
-
-      # Eask counts a built-in package as installed whatever its version, so
-      # the transient Emacs 29 and 30 ship would stand in for the one declared.
-      - name: Install dependencies
-        run: eask install-deps --dev --force
-
-      - name: Checkdoc
-        run: eask lint checkdoc --strict
-
-      - name: Package metadata
-        run: |
-          eask lint package --strict \
-            $(ls memex*.el | grep -v -- '-tests\.el' \
-                           | grep -vE 'memex-(embark|evil|herdr)\.el')
-
-      # Unsilenceable `with-eval-after-load' warning: purcell/package-lint#125.
-      - name: Package metadata (soft-dependency integrations)
-        run: eask lint package memex-embark.el memex-evil.el memex-herdr.el
-
-      - name: Declarations
-        run: eask lint declare --strict
-
-      - name: Regexps
-        run: eask lint regexps --strict
-
-      - name: Indentation
-        run: eask lint indent
+      - run: mise run loqui:check

@@ -1,0 +1,27 @@
+[sources.loqui-common]
+repo = "srnnkls/loqui"
+root = "blueprints/common"
+rev = "5ff3928ce414ec42aef90f5cb76af7ef5f0eed9c"
+
+[sources.loqui-elisp]
+repo = "srnnkls/loqui"
+root = "blueprints/elisp"
+rev = "5ff3928ce414ec42aef90f5cb76af7ef5f0eed9c"
+
+[targets.loqui]
+path = "."
+
+[targets.loqui.sources.loqui-common]
+collapse = false
+take = [
+  { "gate.pkl" = ".loqui/hk/gate.pkl" },
+  { "mise.toml" = ".config/mise/conf.d/loqui.toml" },
+]
+
+[targets.loqui.sources.loqui-elisp]
+collapse = false
+take = [
+  { "hk.pkl" = ".loqui/hk/elisp.pkl" },
+  { "strict.el" = ".loqui/elisp/strict.el" },
+  { "mise.toml" = ".config/mise/conf.d/loqui-elisp.toml" },
+]

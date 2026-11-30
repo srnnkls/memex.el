@@ -131,11 +131,15 @@ package archive, so link a checkout of it before installing the other dependenci
 
 ```sh
 eask link add lectio ~/projects/lectio
-eask install-deps
+eask install-deps --dev
+mise install                  # tools, and git hooks through hk
+mise run loqui:check          # every check: compile, lint, ERT
 eask run script test          # every suite under ERT
-eask lint checkdoc --strict   # docstrings
-eask compile                  # byte-compile, warnings as errors
 ```
+
+`hk.pkl` holds the checks, on top of the [loqui](https://github.com/srnnkls/loqui) Emacs Lisp
+blueprint. A commit runs the fast ones, a push runs all of them, and CI runs `mise run loqui:check`
+on Emacs 29.1 and 30.1 on Linux, macOS and Windows.
 
 Three tests ask the installed memex whether it still speaks the wire format the fixtures record:
 the recorded-payload contract, the API round trip and the core `ping`. Each skips itself when

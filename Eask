@@ -42,17 +42,27 @@
   '("memex-tests.el")
   "File spec for the aggregate ERT suite, which loads every other suite.")
 
-(script "test"
-        (let* ((default-directory (file-name-directory load-file-name))
-               (files (eask-expand-file-specs memex-test-file-spec)))
-          (unless files
-            (error "No test file matches %S under %s"
-                   memex-test-file-spec default-directory))
-          (mapconcat #'identity
-                     (cons "eask test ert"
-                           (mapcar #'shell-quote-argument files))
-                     " ")))
+(load (expand-file-name ".loqui/elisp/strict.el"
+                        (file-name-directory load-file-name))
+      nil t)
 
-(add-hook 'eask-before-compile-hook
-          (lambda ()
-            (setq byte-compile-error-on-warn t)))
+(script "test" (loqui-eask-command "eask test ert" memex-test-file-spec))
+
+;; package-lint flags every `with-eval-after-load', and the embark, evil and
+;; herdr integrations wait on those packages with it so that loading them
+;; pulls none of the three in, which their suites assert
+;; (purcell/package-lint#125).  They are linted without --strict.
+(defconst memex-soft-integration-file-spec
+  '("memex-embark.el" "memex-evil.el" "memex-herdr.el")
+  "File spec for the integrations that wait on an optional package.")
+
+(script "package-lint"
+        (concat
+         (loqui-eask-command
+          "eask lint package --strict"
+          '("memex*.el" (:exclude "memex*-tests.el"
+                                  "memex-embark.el" "memex-evil.el"
+                                  "memex-herdr.el")))
+         " && "
+         (loqui-eask-command "eask lint package"
+                             memex-soft-integration-file-spec)))
