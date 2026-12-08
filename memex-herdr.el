@@ -46,6 +46,9 @@
 (declare-function herdr-agent-resume "ext:herdr-agent"
                   (kind name reference &rest keys))
 (declare-function herdr-agent-session-pane "ext:herdr-agent" (session))
+(declare-function herdr-api-pane-get "ext:herdr-api" (pane-id))
+(defvar herdr-session)
+(defvar herdr-socket-path)
 (defvar herdr-agent-harnesses)
 (declare-function +ws-pin-of "ext:+workspace-pins" (buffer))
 (declare-function +ws-pin-buffer "ext:+workspace-pins"
@@ -279,6 +282,52 @@ DIRECTORY is where that agent works.  The scope is a plist of `:source',
                          :session-id (alist-get 'session_id row)
                          :source-path (alist-get 'source_path row)))))))
 
+;;;; The session a pane attached to a background job shows
+
+(defcustom memex-herdr-claude-jobs-directory "~/.claude/jobs"
+  "Where Claude keeps the state of its background jobs.
+A pane running `claude attach JOB' shows the session JOB's state names."
+  :type 'directory
+  :group 'memex)
+
+(defun memex-herdr--attached-job (agent)
+  "Return the Claude job AGENT's pane is attached to, or nil."
+  (when-let* ((pane (alist-get 'pane_id agent))
+              ((equal (alist-get 'agent agent) "claude"))
+              ((fboundp 'herdr-api-pane-get))
+              (info (ignore-errors
+                      (let* ((value (alist-get 'session agent))
+                             (herdr-socket-path (if (and value
+                                                         (not (equal value herdr-session)))
+                                                    nil
+                                                  herdr-socket-path))
+                             (herdr-session (or value herdr-session)))
+                        (herdr-api-pane-get pane))))
+              (argv (alist-get 'argv (alist-get 'foreground_process
+                                                (alist-get 'pane info))))
+              (tail (member "attach" (cdr argv))))
+    (cadr tail)))
+
+(defun memex-herdr--agent-reference (agent)
+  "Return the session reference for AGENT, as herdr's `agent_session' is.
+A pane attached to a background job is answered from the job, which
+herdr does not hear of; any other from what herdr reports."
+  (or (when-let* ((job (memex-herdr--attached-job agent))
+                  (state (expand-file-name
+                          (concat (file-name-nondirectory job) "/state.json")
+                          memex-herdr-claude-jobs-directory))
+                  ((file-readable-p state))
+                  (session (ignore-errors
+                             (alist-get 'sessionId
+                                        (json-parse-string
+                                         (with-temp-buffer
+                                           (insert-file-contents state)
+                                           (buffer-string))
+                                         :object-type 'alist)))))
+        `((source . "herdr:claude") (agent . "claude")
+          (kind . "id") (value . ,session)))
+      (alist-get 'agent_session agent)))
+
 ;;;###autoload
 (defun memex-herdr-open-agent (agent)
   "Show memex's transcript of the session AGENT is running.
@@ -289,7 +338,7 @@ it leaves the agent alone.
 A session memex has not indexed yet is indexed in the background and
 opened once it is; one herdr has not reported, or indexing does not
 find, is refused by name rather than opened empty."
-  (let ((reference (alist-get 'agent_session agent)))
+  (let ((reference (memex-herdr--agent-reference agent)))
     (unless reference
       (user-error "Herdr reports no session for %s"
                   (or (alist-get 'name agent) (alist-get 'agent agent)
@@ -404,7 +453,7 @@ An entry herdr reports no session for, or memex has not indexed, drops out."
         (funcall callback nil)
       (seq-do-indexed
        (lambda (entry index)
-         (if-let* ((reference (alist-get 'agent_session entry)))
+         (if-let* ((reference (memex-herdr--agent-reference entry)))
              (memex-herdr-session-scope
               reference (alist-get 'cwd entry)
               (lambda (scope)
