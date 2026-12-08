@@ -270,6 +270,26 @@ answering with a read-only copy of what it used to say."
         (should (equal (car started) record))
         (should (equal (cdr started) "claude --resume x"))))))
 
+(ert-deftest memex-anchor-start-attaches-a-resumed-terminal-once ()
+  "Herdr attaches the resumed terminal only where the anchor lands in it,
+under the anchor's takeover, and the anchor then enters that pane."
+  (dolist (target '(terminal transcript))
+    (let ((memex-anchor-target target)
+          (memex-anchor-takeover 'anchor)
+          (herdr-attach-takeover 'global)
+          started entered)
+      (cl-letf (((symbol-function 'memex-herdr--start)
+                 (lambda (row command attach)
+                   (setq started (list row command attach herdr-attach-takeover))
+                   "w1:p1"))
+                ((symbol-function 'memex-anchor--enter)
+                 (lambda (record pane-id) (setq entered (list record pane-id)))))
+        (memex-anchor--start '((session_id . "sess-1")) "claude --resume sess-1"
+                             '((cwd . "/tmp")))
+        (should (equal started (list '((cwd . "/tmp")) "claude --resume sess-1"
+                                     (eq target 'terminal) 'anchor)))
+        (should (equal entered '(((session_id . "sess-1")) "w1:p1")))))))
+
 (ert-deftest memex-anchor-shows-the-transcript-when-nothing-can-resume ()
   "Resuming needs a command memex recorded, and old sessions have none."
   (let ((shown nil))

@@ -19,9 +19,7 @@
 ;; match part of the contract rather than an implementation detail.
 ;;
 ;; The replacements carry the names and arities herdr.el exports:
-;; `herdr-start-server-if-needed' (herdr-core.el:377),
-;; `herdr-open-tab' (herdr.el:149) and
-;; `herdr-api-agent-start' (herdr-api.el:421).
+;; `herdr-agent-resume' and `herdr-agent-session-pane' (herdr-agent.el).
 
 ;;; Code:
 
@@ -47,15 +45,18 @@
   "3b71c8de-2a04-4d59-8f7c-1c0b6d2e5a11"
   "A second `session_id', carried by rows the lookup must not match.")
 
-(defconst memex-herdr-tests--tab
-  '((tab_id . "tab-1")
-    (root_pane . ((pane_id . "pane-7") (terminal_id . "term-3"))))
-  "The result `herdr-open-tab' answers with in these tests.")
+(defconst memex-herdr-tests--harnesses
+  '(("claude" :arguments ((resume "--resume" :reference)))
+    ("codex" :arguments ((resume "resume" :reference)))
+    ("pi" :arguments ((resume "--session" :reference))))
+  "The harnesses herdr offers in these tests.")
+
+(defvar herdr-agent-harnesses)
 
 (defvar memex-herdr-tests--calls nil
   "Every call the bridge made during a run, newest first.
-An entry is (ensure), (shell PROGRAM . ARGUMENTS), (sessions . KEYS), (tab-create . KEYS),
-\(agent-start KIND NAME PANE-ID KEYS) or
+An entry is (shell PROGRAM . ARGUMENTS), (sessions . KEYS),
+\(resume KIND NAME REFERENCE KEYS) or
 \(view SESSION-ID SOURCE-PATH DOC-ID DISPLAY).")
 
 (defvar memex-herdr-tests--messages nil
@@ -123,39 +124,32 @@ for an absent package would otherwise find one."
 
 (defmacro memex-herdr-tests--run (json &rest body)
   "Run BODY with the session lookup answering JSON and herdr recorded.
-A non-nil `memex-herdr-tests--unreachable' makes the readiness step signal
+A non-nil `memex-herdr-tests--unreachable' makes the resume signal
 `herdr-error' the way herdr does when no server answers."
   (declare (indent 1))
-  `(let ((memex-herdr-tests--calls nil)
-         (memex-herdr-tests--messages nil))
+  `(dlet ((memex-herdr-tests--calls nil)
+          (memex-herdr-tests--messages nil)
+          (herdr-agent-harnesses memex-herdr-tests--harnesses))
      (memex-herdr-tests--letf
-         '(herdr-start-server-if-needed herdr-open-tab
-                                        herdr-api-agent-start)
+         '(herdr-agent-resume herdr-agent-session-pane)
          (((symbol-function 'call-process) (memex-herdr-tests--shell ,json))
           ((symbol-function 'process-file) (memex-herdr-tests--shell ,json))
           ((symbol-function 'memex-api-sessions) (memex-herdr-tests--queue (list ,json)))
           ((symbol-function 'executable-find) (memex-herdr-tests--which))
-          ((symbol-function 'herdr-start-server-if-needed)
-                (lambda ()
-                  (push (list 'ensure) memex-herdr-tests--calls)
-                  (if memex-herdr-tests--unreachable
-                      (signal 'herdr-error
-                              (list "no herdr server answering on /tmp/herdr.sock"))
-                    t)))
-          ((symbol-function 'herdr-open-tab)
-           (lambda (&rest keys)
-             (push (cons 'tab-create keys) memex-herdr-tests--calls)
-             memex-herdr-tests--tab))
-          ((symbol-function 'herdr-api-agent-start)
-           (lambda (kind name pane-id &rest keys)
-             (push (list 'agent-start kind name pane-id keys)
+          ((symbol-function 'herdr-agent-resume)
+           (lambda (kind name reference &rest keys)
+             (push (list 'resume kind name reference keys)
                    memex-herdr-tests--calls)
-             nil))
+             (when memex-herdr-tests--unreachable
+               (signal 'herdr-error
+                       (list "no herdr server answering on /tmp/herdr.sock")))
+             'session))
+          ((symbol-function 'herdr-agent-session-pane)
+           (lambda (session) (and (eq session 'session) "pane-7")))
           ((symbol-function 'memex-anchor--herdr-p) (lambda () t))
           ((symbol-function 'memex-anchor-resume)
-           (lambda (record resume)
-             (memex-herdr--start (cdr resume) (car resume)
-                                 (alist-get 'session_id record))))
+           (lambda (_record resume)
+             (memex-herdr--start (cdr resume) (car resume) t)))
           ((symbol-function 'memex-view-session)
            (lambda (session-id source-path &optional doc-id display)
              (push (list 'view session-id source-path doc-id display)
@@ -226,8 +220,7 @@ SOURCE defaults to \"codex\"."
           (should (equal (car (cadr resolved)) "codex resume 7f"))
           (should (equal (alist-get 'session_id (cdr (cadr resolved)))
                          memex-herdr-tests--session-id))
-          (should (null (memex-herdr-tests--of 'tab-create)))
-          (should (null (memex-herdr-tests--of 'agent-start))))
+          (should (null (memex-herdr-tests--of 'resume))))
       (delete-file path))))
 
 (ert-deftest memex-herdr-resume-looks-the-session-up-with-one-exact-shell-out ()
@@ -248,12 +241,7 @@ SOURCE defaults to \"codex\"."
             (should (commandp 'memex-herdr-resume))))
       (delete-file path))))
 
-(ert-deftest memex-herdr-resume-readies-herdr-then-opens-the-tab-and-sends-the-command ()
-  "The ordering that carries a guarantee is `ensure' before `tab-create':
-a tab must never be created against a server that was never readied.
-`ensure' before `sessions' guarantees nothing - the memex lookup has no
-relationship to herdr - and requiring it is what would force herdr to be
-probed for on the three branches that never touch it."
+(ert-deftest memex-herdr-resume-hands-the-session-to-the-harness-herdr-resumes-with ()
   (let* ((path (memex-herdr-tests--transcript))
          (record (memex-herdr-tests--record path)))
     (unwind-protect
@@ -265,17 +253,65 @@ probed for on the three branches that never touch it."
           (memex-herdr-tests--reporting (memex-herdr-resume record))
           (let ((log (seq-remove (lambda (call) (eq (car call) 'view))
                                  (reverse memex-herdr-tests--calls))))
-            (should (equal (mapcar #'car log)
-                           '(sessions ensure tab-create agent-start)))
-            (let ((keys (cdr (nth 2 log))))
-              (should (equal (plist-get keys :cwd)
-                             "/tmp/memex-herdr-tests/proj"))
-              (should (null (plist-get keys :workspace-id))))
-            (pcase-let ((`(,_ ,kind ,name ,pane ,keys) (nth 3 log)))
+            (should (equal (mapcar #'car log) '(sessions resume)))
+            (pcase-let ((`(,_ ,kind ,name ,reference ,keys) (nth 1 log)))
               (should (equal kind "codex"))
-              (should (equal name memex-herdr-tests--session-id))
-              (should (equal pane "pane-7"))
-              (should (equal (plist-get keys :args) '("resume" "7f"))))))
+              (should (null name))
+              (should (equal reference "7f"))
+              (should (equal (plist-get keys :project-root)
+                             "/tmp/memex-herdr-tests/proj"))
+              (should (eq (plist-get keys :attach) t))
+              (should (equal (plist-get keys :timeout-ms)
+                             memex-herdr-start-timeout)))))
+      (delete-file path))))
+
+(ert-deftest memex-herdr-resume-names-no-agent-after-the-session ()
+  "Herdr agent names are short identifiers a session id is not; the id
+goes to the harness as the session to resume."
+  (let* ((path (memex-herdr-tests--transcript))
+         (record (memex-herdr-tests--record path "claude")))
+    (unwind-protect
+        (memex-herdr-tests--run
+            (memex-herdr-tests--rows
+             (memex-herdr-tests--row
+              memex-herdr-tests--session-id path "/tmp/memex-herdr-tests/proj" nil
+              (format "cd /tmp/memex-herdr-tests/proj && claude --resume %s"
+                      memex-herdr-tests--session-id)
+              "claude"))
+          (memex-herdr-tests--reporting (memex-herdr-resume record))
+          (pcase-let ((`(,_ ,kind ,name ,reference ,_keys)
+                       (car (memex-herdr-tests--of 'resume))))
+            (should (equal kind "claude"))
+            (should (null name))
+            (should (equal reference memex-herdr-tests--session-id))))
+      (delete-file path))))
+
+(ert-deftest memex-herdr-resume-passes-a-transcript-reference-unquoted ()
+  (let* ((path (memex-herdr-tests--transcript))
+         (record (memex-herdr-tests--record path "pi")))
+    (unwind-protect
+        (memex-herdr-tests--run
+            (memex-herdr-tests--rows
+             (memex-herdr-tests--row
+              memex-herdr-tests--session-id path "/tmp/memex-herdr-tests/proj" nil
+              "pi --session '/tmp/memex herdr/s.jsonl'" "pi"))
+          (memex-herdr-tests--reporting (memex-herdr-resume record))
+          (should (equal (nth 3 (car (memex-herdr-tests--of 'resume)))
+                         "/tmp/memex herdr/s.jsonl")))
+      (delete-file path))))
+
+(ert-deftest memex-herdr-resume-refuses-a-source-herdr-has-no-harness-for ()
+  (let* ((path (memex-herdr-tests--transcript))
+         (record (memex-herdr-tests--record path "opencode")))
+    (unwind-protect
+        (memex-herdr-tests--run
+            (memex-herdr-tests--rows
+             (memex-herdr-tests--row
+              memex-herdr-tests--session-id path "/tmp/memex-herdr-tests/proj" nil
+              "opencode --session 7f" "opencode"))
+          (memex-herdr-tests--reporting (memex-herdr-resume record))
+          (should (null (memex-herdr-tests--of 'resume)))
+          (should (memex-herdr-tests--reported-p "no harness for opencode")))
       (delete-file path))))
 
 (ert-deftest memex-herdr-resume-falls-back-from-cwd-to-git-root-to-the-transcript-directory ()
@@ -295,10 +331,10 @@ probed for on the three branches that never touch it."
                                        (nth 0 ladder) (nth 1 ladder)
                                        "codex resume 7f"))
             (memex-herdr-tests--reporting (memex-herdr-resume record))
-            (let ((create (car (memex-herdr-tests--of 'tab-create))))
-              (should create)
+            (let ((resume (car (memex-herdr-tests--of 'resume))))
+              (should resume)
               (should (equal (file-name-as-directory
-                              (plist-get (cdr create) :cwd))
+                              (plist-get (nth 4 resume) :project-root))
                              (file-name-as-directory (nth 2 ladder)))))))
       (delete-file path))))
 
@@ -316,8 +352,7 @@ probed for on the three branches that never touch it."
                                      "/tmp/memex-herdr-tests/proj" nil
                                      "codex resume decoy"))
           (memex-herdr-tests--reporting (memex-herdr-resume record))
-          (should (null (memex-herdr-tests--of 'tab-create)))
-          (should (null (memex-herdr-tests--of 'agent-start)))
+          (should (null (memex-herdr-tests--of 'resume)))
           (should (null (memex-herdr-tests--of 'view)))
           (should (memex-herdr-tests--reported-p
                    memex-herdr-tests--session-id)))
@@ -337,8 +372,7 @@ probed for on the three branches that never touch it."
             (should (equal (cdr (car (memex-herdr-tests--of 'sessions)))
                            (list :session-id memex-herdr-tests--session-id
                                  :source-path path :limit 2)))
-            (should (null (memex-herdr-tests--of 'tab-create)))
-            (should (null (memex-herdr-tests--of 'agent-start)))
+            (should (null (memex-herdr-tests--of 'resume)))
             (should (memex-herdr-tests--reported-p "openclaw"))
             (let ((view (car (memex-herdr-tests--of 'view))))
               (should view)
@@ -358,8 +392,7 @@ probed for on the three branches that never touch it."
                                  "codex resume 7f"))
       (memex-herdr-tests--reporting (memex-herdr-resume record))
       (should (null (memex-herdr-tests--of 'sessions)))
-      (should (null (memex-herdr-tests--of 'tab-create)))
-      (should (null (memex-herdr-tests--of 'agent-start)))
+      (should (null (memex-herdr-tests--of 'resume)))
       (should (memex-herdr-tests--reported-p path))
       (let ((view (car (memex-herdr-tests--of 'view))))
         (should view)
@@ -378,9 +411,7 @@ probed for on the three branches that never touch it."
                                      "/tmp/memex-herdr-tests/proj" nil
                                      "codex resume 7f"))
           (memex-herdr-tests--reporting (memex-herdr-resume record))
-          (should (memex-herdr-tests--of 'ensure))
-          (should (null (memex-herdr-tests--of 'tab-create)))
-          (should (null (memex-herdr-tests--of 'agent-start)))
+          (should (memex-herdr-tests--of 'resume))
           (should (memex-herdr-tests--reported-p "no herdr server answering")))
       (delete-file path))))
 
@@ -389,10 +420,9 @@ probed for on the three branches that never touch it."
          (record (memex-herdr-tests--record path))
          (memex-herdr-tests--calls nil)
          (memex-herdr-tests--messages nil))
-    (should-not (fboundp 'herdr-open-tab))
-    (should-not (fboundp 'herdr-api-agent-start))
     (unwind-protect
-        (cl-letf (((symbol-function 'memex-api-sessions)
+        (cl-letf (((symbol-function 'memex-anchor--herdr-p) (lambda () nil))
+                  ((symbol-function 'memex-api-sessions)
                    (memex-herdr-tests--queue
                     (list (memex-herdr-tests--rows
                            (memex-herdr-tests--row memex-herdr-tests--session-id path
@@ -410,9 +440,7 @@ probed for on the three branches that never touch it."
                            memex-herdr-tests--messages)
                      nil)))
           (memex-herdr-tests--reporting (memex-herdr-resume record))
-          (should (or (memex-herdr-tests--reported-p
-                       "herdr-start-server-if-needed")
-                      (memex-herdr-tests--reported-p "not installed"))))
+          (should (memex-herdr-tests--reported-p "not installed")))
       (delete-file path))))
 
 (ert-deftest memex-herdr-open-session-pins-an-unpinned-buffer-then-displays-it ()

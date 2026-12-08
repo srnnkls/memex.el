@@ -10,8 +10,8 @@
 ;;; Commentary:
 
 ;; `memex-herdr-resume' takes a session memex indexed back to a live
-;; agent: it opens a herdr tab in the session's working directory and
-;; sends the resume command memex recorded for it.  A session memex knows
+;; agent: herdr resumes it with the harness of its source, in a tab at
+;; the session's working directory.  A session memex knows
 ;; no resume command for, and one whose transcript is gone from disk, are
 ;; shown in the read-only viewer instead.
 ;;
@@ -41,12 +41,12 @@
 (require 'transient)
 (require 'eieio)
 
-(declare-function herdr-start-server-if-needed "ext:herdr-core" ())
-(declare-function herdr-open-tab "ext:herdr" (&rest keys))
 (declare-function memex-anchor--herdr-p "memex-anchor" ())
 (declare-function memex-anchor-resume "memex-anchor" (record resume))
-(declare-function herdr-api-agent-start "ext:herdr-api"
-                  (kind name pane-id &rest keys))
+(declare-function herdr-agent-resume "ext:herdr-agent"
+                  (kind name reference &rest keys))
+(declare-function herdr-agent-session-pane "ext:herdr-agent" (session))
+(defvar herdr-agent-harnesses)
 (declare-function +ws-pin-of "ext:+workspace-pins" (buffer))
 (declare-function +ws-pin-buffer "ext:+workspace-pins"
                   (buffer &optional workspace))
@@ -99,17 +99,6 @@ what keeps the two apart."
   (unless (executable-find memex-executable)
     (user-error "Memex executable not found: %s" memex-executable)))
 
-(defun memex-herdr--ready-server ()
-  "Ready the herdr server a tab is about to be created against.
-Only a resume that reaches an agent needs herdr; the branches that end in
-the viewer are answered on a machine that has none, so the probe belongs
-here rather than at the head of a resume."
-  (unless (fboundp 'herdr-start-server-if-needed)
-    (user-error "Herdr is not installed: no herdr-start-server-if-needed"))
-  (condition-case failure (herdr-start-server-if-needed)
-    (herdr-error (user-error "Cannot ready herdr: %s"
-                             (error-message-string failure)))))
-
 (defun memex-herdr--sessions (callback &rest keys)
   "Call CALLBACK with the sessions KEYS select, newest first.
 KEYS are `memex-api-sessions' keywords.  A request that fails answers
@@ -145,32 +134,31 @@ pane, so this is also how long a refused resume takes to report."
   :type 'natnum
   :group 'memex)
 
-(defun memex-herdr--arguments (command)
-  "Return the resume COMMAND as (KIND ARGUMENT...), or nil for no agent.
-memex records a shell line - a `cd' into the session's directory and
-then the agent - and herdr starts an agent by kind and arguments rather
-than by being typed at.  Splitting it is what lets herdr do the
-starting, and what lets herdr answer whether the agent came up."
-  (let* ((tail (if (string-match "&&[ \t]*" command)
-                   (substring command (match-end 0))
-                 command))
-         (parts (ignore-errors
-                  (split-string-and-unquote (string-trim tail)))))
-    (when parts
-      (cons (file-name-nondirectory (car parts)) (cdr parts)))))
+(defun memex-herdr--reference (row command)
+  "Return the session reference COMMAND resumes ROW by.
+memex records a resume as the harness's own command line, whose last
+word names the session: by id for most harnesses, by transcript path
+for some."
+  (or (car (last (ignore-errors (split-string-shell-command command))))
+      (alist-get 'session_id row)))
 
-(defun memex-herdr--start (row command &optional name)
-  "Open a Herdr tab for ROW and start COMMAND's agent as NAME."
-  (pcase-let ((`(,kind . ,arguments) (memex-herdr--arguments command)))
-    (unless kind
-      (user-error "Memex recorded no agent to resume this session with"))
-    (memex-herdr--ready-server)
-    (let* ((tab (herdr-open-tab :cwd (memex-herdr--directory row)))
-           (pane (alist-get 'pane_id (alist-get 'root_pane tab))))
-      (herdr-api-agent-start kind (or name kind) pane
-                             :args arguments
-                             :timeout-ms memex-herdr-start-timeout)
-      pane)))
+(defun memex-herdr--start (row command &optional attach)
+  "Resume ROW's session in a new herdr tab and return the tab's pane.
+COMMAND is the resume command memex recorded for it.  ATTACH non-nil
+attaches the agent's terminal as well."
+  (let ((kind (alist-get 'source row)))
+    (unless (or (fboundp 'herdr-agent-resume) (require 'herdr-agent nil t))
+      (user-error "Herdr is not installed"))
+    (unless (assoc kind herdr-agent-harnesses)
+      (user-error "Herdr has no harness for %s sessions" (or kind "these")))
+    (condition-case failure
+        (herdr-agent-session-pane
+         (herdr-agent-resume kind nil (memex-herdr--reference row command)
+                             :project-root (memex-herdr--directory row)
+                             :attach attach
+                             :timeout-ms memex-herdr-start-timeout))
+      (herdr-error (user-error "Cannot resume in herdr: %s"
+                               (error-message-string failure))))))
 
 ;;;###autoload
 (defun memex-herdr-resume (record)
@@ -210,10 +198,9 @@ Missing transcripts or resume commands open the indexed session."
                  (memex-herdr-open-session session-id source-path doc-id))
                 ((not (require 'memex-anchor nil t))
                  (user-error "Memex anchor support is unavailable"))
-                (t
-                 (unless (memex-anchor--herdr-p)
-                   (memex-herdr--ready-server))
-                 (memex-anchor-resume record (cons command row))))
+                ((not (memex-anchor--herdr-p))
+                 (user-error "Herdr is not installed"))
+                (t (memex-anchor-resume record (cons command row))))
              (user-error (message "%s" (error-message-string failure))))))))))
 
 ;;;; Reading the session an attached agent is running

@@ -22,7 +22,7 @@
 (declare-function memex-herdr-resume "memex-herdr" (record))
 (declare-function memex-herdr--row "memex-herdr" (session-id source-path callback))
 (declare-function memex-herdr--directory "memex-herdr" (row))
-(declare-function memex-herdr--start "memex-herdr" (row command &optional name))
+(declare-function memex-herdr--start "memex-herdr" (row command &optional attach))
 
 (declare-function herdr-agents "ext:herdr" ())
 (declare-function herdr-attach-entry "ext:herdr" (entry))
@@ -221,11 +221,6 @@ ROW is retained even without a command."
                             row))))))
     (funcall callback nil)))
 
-(defun memex-anchor--start (record command row)
-  "Resume RECORD's session with COMMAND in a herdr pane for ROW."
-  (memex-anchor--enter record (memex-herdr--start
-                               row command (alist-get 'session_id record))))
-
 (defun memex-anchor--resume (record resume)
   "Start RECORD's session from RESUME, or show its indexed transcript."
   (condition-case failure
@@ -305,6 +300,12 @@ terminal."
     (memex-view-session (alist-get 'session_id record)
                         (alist-get 'source_path record)
                         (alist-get 'doc_id record))))
+
+(defun memex-anchor--start (record command row)
+  "Resume RECORD's session with COMMAND in a herdr pane for ROW."
+  (let ((herdr-attach-takeover memex-anchor-takeover))
+    (memex-anchor--enter record (memex-herdr--start
+                                 row command (eq memex-anchor-target 'terminal)))))
 
 (defun memex-anchor--finish-resolution (record pane-id resume)
   "Open RECORD from PANE-ID or precomputed RESUME data."
