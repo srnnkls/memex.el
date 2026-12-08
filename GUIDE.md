@@ -225,8 +225,8 @@ Every heading is a glyph, a label, the time of day and, for a tool call, a descr
 fixed column, so a run of entries reads down one edge:
 
 ```
- ▌ user       09:14:02
- ▌ ✳ claude   09:14:10
+ • user       09:14:02
+ ✳ claude     09:14:10
  ▸ bash       09:15:31  Find checkpoints
  ▪ read       09:15:40  config.yaml
  ◂ edit       09:16:05  memex-view.el
@@ -236,9 +236,11 @@ fixed column, so a run of entries reads down one edge:
  ⊘ edit       09:18:33  memex-entry.el
 ```
 
-A person's or an agent's turn takes `▌` and no description, since the text follows. An agent's
-turn also carries the mark of its source from `memex-view-source-marks`: a Nerd Font logo where a
-font covers it, and otherwise `✳` for Claude and `⌬` for Codex.
+A message is headed by a mark and who wrote it, and no description, since the text follows. A
+person's turn takes a blue `•`, `memex-view-human-mark`. An agent's turn takes the mark of its
+source from `memex-view-source-marks`: a Nerd Font logo where a font covers it, and otherwise `✳`
+for Claude and `⌬` for Codex. What the harness injected takes the same mark in grey, labelled
+`harness`. A source without a mark leaves the mark blank.
 
 A tool call takes the shape of what it was for, and its colour says the same:
 

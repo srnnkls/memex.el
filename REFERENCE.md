@@ -362,7 +362,8 @@ With a prefix argument, the search commands read a mode; without one the mode is
 | `memex-view-metadata-width` | natnum | `12` | column metadata values align at |
 | `memex-view-indent` | natnum | `2` | columns a section is indented from its parent |
 | `memex-view-message-padding` | natnum | `3` | pixels between the window edge and each entry, graphical frames only |
-| `memex-view-source-marks` | alist | `claude`: Nerd Font `nf-cod-claude`, then `✳`; `codex`: `nf-cod-openai`, then `⌬` | mark and face drawn before an agent's name, by source; the first displayable candidate wins |
+| `memex-view-source-marks` | alist | `claude`: Nerd Font `nf-cod-claude`, then `✳`; `codex`: `nf-cod-openai`, then `⌬` | mark and face heading an agent's turn, by source, and in grey its harness's injections; the first displayable candidate wins |
+| `memex-view-human-mark` | string | `•` | mark heading a person's turn, in `memex-view-human-label` |
 | `memex-view-nerd-font` | `auto`, `t` or `nil` | `auto` | whether a mark may be a Nerd Font glyph; `auto` on graphical frames only |
 
 ### Entries (memex-entry.el, group `memex-entry`)
@@ -418,7 +419,7 @@ With a prefix argument, the search commands read a mode; without one the mode is
 | `memex-view-assistant` | the ground of an agent's turn |
 | `memex-view-tool-ground` | the ground of a tool call |
 | `memex-view-system` | the ground of harness text |
-| `memex-view-human-label` | the `user` label |
+| `memex-view-human-label` | the mark and `user` label heading a person's turn |
 | `memex-view-agent-label` | an agent's name |
 | `memex-view-source-claude` | Claude's mark |
 | `memex-view-source-codex` | Codex's mark |

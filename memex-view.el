@@ -416,6 +416,11 @@ considered at all."
                                   (face :tag "Face")))
   :group 'memex)
 
+(defcustom memex-view-human-mark "•"
+  "Mark drawn before a person's turn, in `memex-view-human-label'."
+  :type 'string
+  :group 'memex)
+
 (defface memex-view-nerd-glyph
   '((t :height 0.75))
   "Face lending a Nerd Font glyph its size, over its own colour.
@@ -488,23 +493,25 @@ in whole columns and ignore this."
   :type 'natnum
   :group 'memex)
 
-(defun memex-view--source-mark (entry)
-  "Return the glyph and face marking the agent that wrote ENTRY, or nil.
-Only the agent's own turns carry it: a person's turn is the reader's and
-a call is the tool's."
-  (when (eq (memex-entry-kind entry) 'assistant)
-    (cdr (assoc (alist-get 'source (memex-entry-call entry))
-                memex-view-source-marks))))
+(defun memex-view--mark (entry)
+  "Return the glyph and face a message ENTRY is marked with, or nil.
+A person's turn takes `memex-view-human-mark', and an agent's turn and
+what its harness injected take the mark of their source, the harness's
+drawn in `shadow'.  A source without a mark answers nil."
+  (pcase (memex-entry-kind entry)
+    ('human (cons memex-view-human-mark 'memex-view-human-label))
+    ((and kind (or 'assistant 'system))
+     (when-let* ((mark (cdr (assoc (alist-get 'source (memex-entry-call entry))
+                                   memex-view-source-marks))))
+       (if (eq kind 'system) (cons (car mark) 'shadow) mark)))))
 
 (defun memex-view--header (entry label face &optional description)
   "Return the line ENTRY is headed with: its glyph, LABEL and DESCRIPTION.
-A call takes the shape of what it was for; anyone talking takes `▌', one
-lane down the buffer for the prose, drawn in whatever colour the speaker
-answers to, and the mark of the agent who wrote a turn rides with LABEL
-rather than in the lane.  LABEL is drawn in FACE and
-that whole name is padded to `memex-view-label-width', so what follows
-holds its column whether or not the name carries a mark.  What the call
-took and what it is called trail behind marked as detail, which
+A call takes the shape of what it was for, and a message the mark
+`memex-view--mark' answers, blank where it has none.  LABEL follows the
+mark, drawn in FACE and padded to
+`memex-view-label-width', so what follows holds its column.  What the
+call took and what it is called trail behind marked as detail, which
 `memex-view-toggle-details' shows and hides."
   (pcase-let* ((`(,state . ,reason) (memex-entry-status entry))
                (_ (when (eq state 'warn)
@@ -513,27 +520,23 @@ took and what it is called trail behind marked as detail, which
                (tool (memex-entry-tool entry))
                (took (memex-entry-duration entry))
                (doc-id (alist-get 'doc_id call))
-               (mark (and (not tool) (memex-view--source-mark entry)))
+               (mark (and (not tool) (memex-view--mark entry)))
                (glyph (and mark (memex-view-mark-glyph (car mark))))
-               (name (if mark
-                         (concat (propertize
-                                  glyph 'face
-                                  (memex-view-glyph-faces glyph (cdr mark)))
-                                 (memex-view-glyph-gap glyph (cdr mark))
-                                 (propertize label 'face face))
-                       (propertize label 'face face))))
+               (name (propertize label 'face face)))
     (concat
      (make-string memex-view-heading-indent ?\s)
-     (propertize (if tool (memex-view--glyph tool state) "▌")
-                 'face (cond
-                        (tool (pcase state
-                                ('warn 'memex-view-warning)
-                                ('ok (memex-view--tool-face
-                                      (memex-view--tool-label tool)))
-                                (_ 'shadow)))
-                        (mark (cdr mark))
-                        (t face)))
-     " "
+     (cond
+      (mark (concat (propertize glyph 'face
+                                (memex-view-glyph-faces glyph (cdr mark)))
+                    (memex-view-glyph-gap glyph (cdr mark))))
+      (tool (concat (propertize (memex-view--glyph tool state)
+                                'face (pcase state
+                                        ('warn 'memex-view-warning)
+                                        ('ok (memex-view--tool-face
+                                              (memex-view--tool-label tool)))
+                                        (_ 'shadow)))
+                    " "))
+      (t "  "))
      name
      (make-string (max 1 (- memex-view-label-width (string-width name))) ?\s)
      (if-let* ((clock (and memex-view-heading-clock

@@ -616,14 +616,19 @@ again comes back on quit."
              (clock (format-time-string "%T" (/ 1787671116244 1000))))
         (with-current-buffer buffer
           (goto-char (point-min))
-          (should (search-forward "⌬ codex" nil t))
+          (should (search-forward "⌬" nil t))
           (should (memq 'memex-view-source-codex
                         (ensure-list
                          (get-text-property (match-beginning 0) 'face))))
           (should (string-search clock (thing-at-point 'line t)))
+          (should (string-search "⌬ codex" (thing-at-point 'line t)))
           (goto-char (point-min))
-          (should (search-forward "▌ user" nil t))
-          (should-not (string-search "⌬" (thing-at-point 'line t)))))
+          (should (search-forward "•" nil t))
+          (should (memq 'memex-view-human-label
+                        (ensure-list
+                         (get-text-property (match-beginning 0) 'face))))
+          (should-not (string-search "⌬" (thing-at-point 'line t)))
+          (should (string-search "• user" (thing-at-point 'line t)))))
     (memex-view-tests--cleanup)))
 
 (ert-deftest memex-view-sets-every-entry-off-the-left-edge ()
@@ -1437,6 +1442,31 @@ typed, and they arrive under the same `user' role."
                  :text "<system-reminder> harness noise </system-reminder>"
                  :source-path memex-view-tests--source-path))))
 
+(ert-deftest memex-view-heads-the-harness-with-its-agent-mark-in-grey ()
+  (skip-unless (featurep 'magit-section))
+  (unwind-protect
+      (let ((buffer (memex-view-tests--open (memex-view-tests--mixed-records)
+                                            memex-view-tests--session-id
+                                            memex-view-tests--source-path)))
+        (with-current-buffer buffer
+          (let* ((section (seq-find (lambda (section)
+                                      (eq (memex-entry-kind (oref section value))
+                                          'system))
+                                    (oref magit-root-section children)))
+                 (line (buffer-substring-no-properties
+                        (oref section start)
+                        (save-excursion (goto-char (oref section start))
+                                        (line-end-position)))))
+            (should (string-search "⌬" line))
+            (should (memq 'shadow
+                          (ensure-list
+                           (get-text-property
+                            (+ (oref section start) (string-search "⌬" line))
+                            'face))))
+            (should (string-search "⌬ harness" line))
+            (should-not (string-search "codex" line)))))
+    (memex-view-tests--cleanup)))
+
 (defun memex-view-tests--folds ()
   "Return each record section as its kind consed onto whether it is folded."
   (mapcar (lambda (section)
@@ -1563,20 +1593,35 @@ leaves none of it meaning anything."
                      memex-view-tests--session-id
                      memex-view-tests--source-path)))
         (with-current-buffer buffer
-          (cl-flet ((faces (text)
-                      (ensure-list
-                       (get-text-property (memex-view-tests--position-of text)
-                                          'face))))
-            (should (memq 'memex-view-source-claude (faces "✳")))
-            (should (memq 'memex-view-agent-label (faces "claude")))
-            (should-not (memq 'memex-view-source-claude (faces "claude"))))))
+          (let ((mark (memex-view-tests--position-of "✳")))
+            (should (memq 'memex-view-source-claude
+                          (ensure-list (get-text-property mark 'face))))
+            (let ((name (memex-view-tests--position-of "claude")))
+              (should (memq 'memex-view-agent-label
+                            (ensure-list (get-text-property name 'face))))
+              (should-not (memq 'memex-view-source-claude
+                                (ensure-list (get-text-property name 'face))))))))
+    (memex-view-tests--cleanup)))
+
+(ert-deftest memex-view-leaves-the-mark-blank-for-a-source-without-one ()
+  (skip-unless (featurep 'magit-section))
+  (unwind-protect
+      (let ((buffer (memex-view-tests--open
+                     (memex-view-tests--records "gemini")
+                     memex-view-tests--session-id
+                     memex-view-tests--source-path)))
+        (with-current-buffer buffer
+          (should (memq 'memex-view-agent-label
+                        (ensure-list
+                         (get-text-property
+                          (memex-view-tests--position-of "gemini") 'face))))))
     (memex-view-tests--cleanup)))
 
 (ert-deftest memex-view-colours-each-speaker-s-lane-by-who-is-speaking ()
-  "The lane is the only colour a turn carries, so it is the vendor's
-where there is one and the reader's where there is not."
+  "The lane is the only colour a turn carries: the vendor's mark on an
+agent's turn and the reader's dot on a person's."
   (skip-unless (featurep 'magit-section))
-  (cl-flet ((lane (source name)
+  (cl-flet ((lane (source name &optional before)
               (let ((buffer (memex-view-tests--open
                              (memex-view-tests--records source)
                              memex-view-tests--session-id
@@ -1585,12 +1630,12 @@ where there is one and the reader's where there is not."
                     (with-current-buffer buffer
                       (ensure-list
                        (get-text-property
-                        (- (memex-view-tests--position-of name) 2)
+                        (- (memex-view-tests--position-of name) (or before 0))
                         'face)))
                   (memex-view-tests--cleanup)))))
-    (should (memq 'memex-view-source-claude (lane "claude" "✳ claude")))
-    (should (memq 'memex-view-source-codex (lane "codex" "⌬ codex")))
-    (should (memq 'memex-view-human-label (lane "codex" "user")))))
+    (should (memq 'memex-view-source-claude (lane "claude" "✳")))
+    (should (memq 'memex-view-source-codex (lane "codex" "⌬")))
+    (should (memq 'memex-view-human-label (lane "codex" "•")))))
 
 (ert-deftest memex-view-marks-fall-back-to-what-the-display-shows ()
   "A Nerd Font glyph is drawn where a font covers it and the Unicode
