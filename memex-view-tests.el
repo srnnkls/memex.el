@@ -891,6 +891,26 @@ reads as a jump to the wrong place, which is worse than no jump."
                          memex-view-tests--source-path))))
     (memex-view-tests--cleanup)))
 
+(ert-deftest memex-view-buffer-names-lists-transcripts-recent-first-current-last ()
+  (let ((older (generate-new-buffer "*memex view tests older*"))
+        (newer (generate-new-buffer "*memex view tests newer*"))
+        (plain (generate-new-buffer "*memex view tests plain*")))
+    (unwind-protect
+        (progn
+          (dolist (buffer (list older newer))
+            (with-current-buffer buffer (memex-session-mode)))
+          (switch-to-buffer older)
+          (switch-to-buffer newer)
+          (switch-to-buffer plain)
+          (let ((names (memex-view--buffer-names)))
+            (should (< (seq-position names (buffer-name newer))
+                       (seq-position names (buffer-name older))))
+            (should-not (member (buffer-name plain) names)))
+          (switch-to-buffer older)
+          (should (equal (car (last (memex-view--buffer-names)))
+                         (buffer-name older))))
+      (mapc #'kill-buffer (list older newer plain)))))
+
 (ert-deftest memex-view-session-buffer-answers-the-registry-on-the-compound-key ()
   (unwind-protect
       (let* ((records (memex-view-tests--records))

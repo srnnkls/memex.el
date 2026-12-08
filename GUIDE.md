@@ -295,6 +295,7 @@ search from the viewer that lands on a hidden entry brings its kind back as head
 | `RET` | open the tool field at point in a buffer of its own |
 | `w` | copy what the entry was given: its command, or its first argument |
 | `s` | search this session and jump to the hit you pick |
+| `b` | switch to another open transcript, the most recent first |
 | `a` | open the live agent at this record (needs memex-anchor.el) |
 | `g` | reindex, then redraw the transcript in place |
 | `q` | kill the transcript and close the window it opened |
@@ -304,6 +305,10 @@ description.
 
 `g` asks memex to rescan its sources first, since the index holds only what memex last read. Filters
 and details survive the redraw, and point on the last record follows the session to its new end.
+
+`b` (`memex-view-switch-buffer`) previews each transcript with consult. To list transcripts in
+`consult-buffer` too, add `memex-view-consult-source` to `consult-buffer-sources`; `m` narrows to
+them.
 
 `q` closes a window only if the viewer opened it. A window it borrowed, such as a popup holding a
 terminal, goes back to showing what it showed before.

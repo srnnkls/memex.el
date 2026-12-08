@@ -34,6 +34,7 @@
 (require 'lectio)
 
 (defvar so-long-predicate)
+(declare-function consult-buffer "ext:consult" (&optional sources))
 (defvar memex-entry--fields-cache)
 
 (defvar memex-view-shown-functions nil
@@ -1339,6 +1340,7 @@ that process is what `memex-cancel-rpc' takes."
   "RET" #'memex-view-visit-payload
   "M-e" #'memex-view-previous-problem
   "s" #'memex-view-search-in-session
+  "b" #'memex-view-switch-buffer
   "g" #'memex-view-refresh
   "q" #'memex-view-quit)
 
@@ -1425,6 +1427,41 @@ buffer the user is in and erase it."
                      (equal (buffer-local-value 'memex-view-source-path buffer)
                             source-path)))
               (buffer-list))))
+
+(defun memex-view--buffer-names ()
+  "Return the names of the live viewer buffers, most recently visited first.
+The current buffer goes last, being the one least likely sought."
+  (let ((names (seq-keep (lambda (buffer)
+                           (and (eq (buffer-local-value 'major-mode buffer)
+                                    'memex-session-mode)
+                                (buffer-name buffer)))
+                         (buffer-list))))
+    (if (member (buffer-name) names)
+        (append (delete (buffer-name) names) (list (buffer-name)))
+      names)))
+
+(defvar memex-view-consult-source
+  '(:name "Memex"
+    :narrow ?m
+    :category buffer
+    :face consult-buffer
+    :history buffer-name-history
+    :state consult--buffer-state
+    :items memex-view--buffer-names)
+  "Consult source of the open transcripts, most recently visited first.
+Add it to `consult-buffer-sources' to list transcripts in `consult-buffer'.")
+
+;;;###autoload
+(defun memex-view-switch-buffer ()
+  "Switch to an open transcript, most recently visited first.
+With consult the highlighted transcript is previewed."
+  (interactive)
+  (unless (memex-view--buffer-names)
+    (user-error "memex: no transcript is open"))
+  (if (require 'consult nil t)
+      (consult-buffer '(memex-view-consult-source))
+    (switch-to-buffer
+     (completing-read "Transcript: " (memex-view--buffer-names) nil t))))
 
 (defun memex-view--cancel-fill ()
   "Stop drawing what is left of this buffer's transcript."

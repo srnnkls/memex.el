@@ -128,6 +128,7 @@ keys (`TAB`, `S-TAB`, `1` to `4`, `M-1` to `M-4`, `^`) work too.
 | `w` | `memex-view-copy-command` |
 | `RET` | `memex-view-visit-payload` |
 | `s` | `memex-view-search-in-session` |
+| `b` | `memex-view-switch-buffer` |
 | `a` | `memex-anchor-show`, once memex-anchor.el is loaded |
 | `g` | `memex-view-refresh` |
 | `q` | `memex-view-quit` |
@@ -159,6 +160,7 @@ memex-evil.el binds these in normal state in `memex-session-mode-map` once evil 
 | `g T` | `memex-view-toggle-tool` |
 | `g S` | `memex-view-toggle-system` |
 | `g s` | `memex-view-search-in-session` |
+| `g b` | `memex-view-switch-buffer` |
 | `g r` | `memex-herdr-resume` |
 | `g a` | `memex-anchor-show` |
 | `q`, `g Q` | `memex-view-quit` |
@@ -253,6 +255,7 @@ With a prefix argument, the search commands read a mode; without one the mode is
 | Command | Does |
 | --- | --- |
 | `memex-view-session` | read a session from recent records and show its transcript |
+| `memex-view-switch-buffer` | switch to an open transcript, most recently visited first; consult previews it |
 | `memex-view-refresh` | reindex, then redraw the transcript in place; also `revert-buffer` |
 | `memex-view-quit` | kill the transcript and close only a window opened for it |
 | `memex-view-next-record`, `memex-view-previous-record` | move by record |
