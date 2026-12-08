@@ -647,6 +647,18 @@ again comes back on quit."
                              prefix))))))
     (memex-view-tests--cleanup)))
 
+(ert-deftest memex-view-pads-a-quote-in-front-of-its-bar ()
+  "A line the window wraps inside a quote starts with the padding, then the bar."
+  (with-temp-buffer
+    (insert "prose\n" (propertize "▎ quoted" 'wrap-prefix "▎ "))
+    (memex-view--pad (point-min) (point-max))
+    (should (equal (get-text-property 1 'wrap-prefix)
+                   (get-text-property 1 'line-prefix)))
+    (let ((wrap (get-text-property (1- (point-max)) 'wrap-prefix)))
+      (should (equal (substring-no-properties wrap) " ▎ "))
+      (should (equal (get-text-property 0 'display wrap)
+                     `(space :width (,memex-view-message-padding)))))))
+
 (ert-deftest memex-view-draws-flush-when-the-padding-is-off ()
   (let ((memex-view-message-padding 0))
     (unwind-protect

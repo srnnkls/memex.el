@@ -760,13 +760,18 @@ either way."
         (setq position next)))))
 
 (defun memex-view--pad (start end)
-  "Set every line between START and END off the left edge by its padding."
+  "Set every line between START and END off the left edge by its padding.
+A wrap prefix the renderer drew, such as a quote's bar, stays after it."
   (when (> memex-view-message-padding 0)
     (let ((prefix (propertize
                    " " 'display
                    `(space :width (,memex-view-message-padding)))))
       (put-text-property start end 'line-prefix prefix)
-      (put-text-property start end 'wrap-prefix prefix))))
+      (while (< start end)
+        (let ((next (next-single-property-change start 'wrap-prefix nil end)))
+          (put-text-property start next 'wrap-prefix
+                             (concat prefix (get-text-property start 'wrap-prefix)))
+          (setq start next))))))
 
 (defun memex-view--dress (start end entry)
   "Claim START to END for ENTRY, lay its ground and keep its faces.
@@ -1394,6 +1399,7 @@ A refresh still out is left to finish rather than started over."
   (memex-view--filter-spec)
   (setq-local bidi-paragraph-direction 'left-to-right)
   (setq-local bidi-inhibit-bpa t)
+  (setq-local word-wrap t)
   ;; so-long answers the long lines of minified output and base64 by
   ;; stripping this mode's keymap and fontification off the buffer.
   (setq-local so-long-predicate #'ignore))
