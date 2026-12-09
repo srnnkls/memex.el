@@ -27,13 +27,10 @@
 (declare-function herdr-agents "ext:herdr" ())
 (declare-function herdr-attach-entry "ext:herdr" (entry))
 (declare-function herdr-terminal-buffer "ext:herdr" (terminal-id))
-(declare-function herdr-session-for "ext:herdr" (&optional directory))
-(declare-function herdr-attach-ready-p "ext:herdr" (&optional buffer))
 (declare-function herdr--entry-target "ext:herdr" (entry))
 (declare-function herdr-agent--send-candidates "ext:herdr-agent" ())
 (declare-function herdr-message--read "ext:herdr-agent" (target context))
 (declare-function herdr-message--context "ext:herdr-agent" (entry))
-(defvar herdr-attach-ready-hook)
 (defvar herdr-attach-takeover)
 (defvar herdr-message-conversation-functions)
 (declare-function herdr--entry-for-target "ext:herdr-agent" (target))
@@ -116,10 +113,10 @@ columns it breaks words across all fall out of the comparison."
       ("path" (equal value (alist-get 'source_path record))))))
 
 (defun memex-anchor--by-session (record)
-  "Return the Herdr pane whose agent reports RECORD's session."
+  "Return the Herdr terminal whose agent reports RECORD's session."
   (seq-some (lambda (agent)
               (and (memex-anchor--agent-session record agent)
-                   (alist-get 'pane_id agent)))
+                   (alist-get 'terminal_id agent)))
             (memex-anchor--agents)))
 
 (defun memex-anchor--by-directory (record row)
@@ -132,7 +129,7 @@ columns it breaks words across all fall out of the comparison."
                                 (equal (alist-get 'agent agent) kind)))
                          (memex-anchor--agents))))
     (and (equal (length matching) 1)
-         (alist-get 'pane_id (car matching)))))
+         (alist-get 'terminal_id (car matching)))))
 
 (defvar-local memex-anchor-pane-id nil
   "The herdr pane whose terminal this buffer is attached to.")
@@ -187,12 +184,7 @@ rather than attached twice."
       (or (and terminal (fboundp 'herdr-terminal-buffer)
                (herdr-terminal-buffer terminal))
           (condition-case nil
-              (herdr-attach-entry
-               (if (alist-get 'session entry)
-                   entry
-                 (cons (cons 'session (and (fboundp 'herdr-session-for)
-                                           (herdr-session-for)))
-                       entry)))
+              (herdr-attach-entry entry)
             (error nil))))))
 
 (defun memex-anchor--goto (buffer text)
@@ -247,16 +239,27 @@ ROW is retained even without a command."
      record (format "%s is running this session but has scrolled past this record"
                     pane-id))))
 
+(defvar memex-anchor-attach-timeout 5
+  "Seconds an attached terminal has to draw its first frame.")
+
+(defun memex-anchor--drawn-p (buffer)
+  "Return non-nil once the terminal attached in BUFFER has drawn into it."
+  (> (buffer-size buffer) 0))
+
 (defun memex-anchor--land-when-ready (buffer record pane-id)
   "Finish landing on RECORD once BUFFER has received PANE-ID's first frame."
-  (let (finish)
-    (setq finish
-          (lambda ()
-            (remove-hook 'herdr-attach-ready-hook finish t)
-            (when (buffer-live-p buffer)
-              (memex-anchor--finish-land buffer record pane-id))))
-    (with-current-buffer buffer
-      (add-hook 'herdr-attach-ready-hook finish nil t)))
+  (let ((deadline (+ (float-time) memex-anchor-attach-timeout))
+        timer)
+    (setq timer
+          (run-with-timer
+           0.1 0.1
+           (lambda ()
+             (when (or (not (buffer-live-p buffer))
+                       (memex-anchor--drawn-p buffer)
+                       (> (float-time) deadline))
+               (cancel-timer timer)
+               (when (buffer-live-p buffer)
+                 (memex-anchor--finish-land buffer record pane-id)))))))
   buffer)
 
 (defun memex-anchor--land (buffer record session-id pane-id)
@@ -269,8 +272,7 @@ the same conversation finds it without resolving anything."
   (pop-to-buffer buffer)
   (cond
    ((memex-anchor--goto buffer (alist-get 'text record)) buffer)
-   ((and (fboundp 'herdr-attach-ready-p)
-         (not (herdr-attach-ready-p buffer)))
+   ((not (memex-anchor--drawn-p buffer))
     (memex-anchor--land-when-ready buffer record pane-id))
    (t (memex-anchor--finish-land buffer record pane-id))))
 
@@ -288,9 +290,9 @@ terminal and lands on the record when it remains in that buffer."
 terminal."
   (if (eq memex-anchor-target 'terminal)
       (let* ((entry (seq-find (lambda (agent)
-                                (equal (alist-get 'pane_id agent) pane-id))
+                                (equal (alist-get 'terminal_id agent) pane-id))
                               (memex-anchor--agents)))
-             (buffer (memex-anchor--attach (or entry `((pane_id . ,pane-id))))))
+             (buffer (memex-anchor--attach (or entry `((terminal_id . ,pane-id))))))
         (if (buffer-live-p buffer)
             (memex-anchor--land buffer record (alist-get 'session_id record)
                                 pane-id)
@@ -302,7 +304,7 @@ terminal."
                         (alist-get 'doc_id record))))
 
 (defun memex-anchor--start (record command row)
-  "Resume RECORD's session with COMMAND in a herdr pane for ROW."
+  "Resume RECORD's session with COMMAND in a herdr terminal for ROW."
   (let ((herdr-attach-takeover memex-anchor-takeover))
     (memex-anchor--enter record (memex-herdr--start
                                  row command (eq memex-anchor-target 'terminal)))))

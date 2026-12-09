@@ -20,13 +20,12 @@
 
 (defun memex-herdr-dashboard-tests--entry (name session &optional cwd)
   "Return an agent entry called NAME running SESSION in CWD."
-  `((kind . "herdr") (session . "alpha") (server_key . "/tmp/alpha.sock")
+  `((kind . "herdr") (server_key . "/tmp/alpha.sock")
     (agent . "claude") (agent_status . "idle")
     (agent_session . ((agent . "claude") (kind . "id")
                       (source . "herdr:claude") (value . ,session)))
     (name . ,name) (terminal_title_stripped . ,name)
-    (terminal_id . ,(concat "term-" session)) (pane_id . "w1:p1")
-    (workspace_id . "w1") (tab_id . "w1:t1")
+    (terminal_id . ,(concat "term-" session)) (workspace_id . "w1")
     (cwd . ,(or cwd "/tmp/proj/"))))
 
 (defvar memex-herdr-dashboard-tests--entries
@@ -45,24 +44,15 @@
          (memex-herdr-dashboard-tests--searches nil)
          (buffer (generate-new-buffer " *herdr-memex-test*")))
      (unwind-protect
-         (cl-letf (((symbol-function 'herdr-all-sessions) (lambda () '("alpha")))
-                   ((symbol-function 'herdr-server-key)
+         (cl-letf (((symbol-function 'herdr-server-key)
                     (lambda () "/tmp/alpha.sock"))
                    ((symbol-function 'herdr-available-p) (lambda () t))
-                   ((symbol-function 'herdr-snapshot)
-                    (lambda () '((version . "1.2.3")
-                                 (workspaces . (((workspace_id . "w1")
-                                                 (label . "proj"))))
-                                 (tabs . (((tab_id . "w1:t1") (label . "main"))))
-                                 (panes . (((pane_id . "w1:p1")
-                                            (workspace_id . "w1")))))))
                    ((symbol-function 'herdr-sessions)
                     (lambda () memex-herdr-dashboard-tests--entries))
+                   ((symbol-function 'herdr-terminals) (lambda () nil))
                    ((symbol-function 'herdr--entry-buffer) (lambda (_) nil))
-                   ((symbol-function 'herdr-api-agent-read)
-                    (lambda (&rest _) '((type . "pane_read"))))
-                   ((symbol-function 'herdr-api-pane-read)
-                    (lambda (&rest _) '((type . "pane_read"))))
+                   ((symbol-function 'herdr-api-terminal-read)
+                    (lambda (&rest _) '((text . ""))))
                    ((symbol-function 'memex-herdr-session-scope)
                     (lambda (reference _directory callback)
                       (funcall callback
@@ -138,7 +128,7 @@
   (let ((memex-herdr-dashboard-tests--entries
          (mapcar (lambda (entry)
                    (if (member (alist-get 'name entry) '("one" "three"))
-                       (cons '(pane_label . "herd:refactor") entry)
+                       (cons '(tokens . ((herd . "refactor"))) entry)
                      entry))
                  memex-herdr-dashboard-tests--entries)))
     (memex-herdr-dashboard-tests--with-dashboard

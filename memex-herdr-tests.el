@@ -19,7 +19,7 @@
 ;; match part of the contract rather than an implementation detail.
 ;;
 ;; The replacements carry the names and arities herdr.el exports:
-;; `herdr-agent-resume' and `herdr-agent-session-pane' (herdr-agent.el).
+;; `herdr-agent-resume' and `herdr-agent-session-terminal' (herdr-agent.el).
 
 ;;; Code:
 
@@ -113,14 +113,15 @@ defaults to \"codex\"."
     (and (equal command memex-executable) memex-herdr-tests--installed)))
 
 (defmacro memex-herdr-tests--letf (symbols bindings &rest body)
-  "Run BODY under BINDINGS, leaving SYMBOLS unbound afterwards.
+  "Run BODY under BINDINGS, leaving those of SYMBOLS void before void after.
 `cl-letf' restores a function cell it found void to nil rather than to
 void, and `fboundp' answers true for a nil cell, so a later test probing
 for an absent package would otherwise find one."
   (declare (indent 2))
-  `(unwind-protect (cl-letf ,bindings ,@body)
-     (dolist (memex-herdr-tests--symbol ,symbols)
-       (fmakunbound memex-herdr-tests--symbol))))
+  `(let ((memex-herdr-tests--void (seq-remove #'fboundp ,symbols)))
+     (unwind-protect (cl-letf ,bindings ,@body)
+       (dolist (memex-herdr-tests--symbol memex-herdr-tests--void)
+         (fmakunbound memex-herdr-tests--symbol)))))
 
 (defmacro memex-herdr-tests--run (json &rest body)
   "Run BODY with the session lookup answering JSON and herdr recorded.
@@ -131,7 +132,7 @@ A non-nil `memex-herdr-tests--unreachable' makes the resume signal
           (memex-herdr-tests--messages nil)
           (herdr-agent-harnesses memex-herdr-tests--harnesses))
      (memex-herdr-tests--letf
-         '(herdr-agent-resume herdr-agent-session-pane)
+         '(herdr-agent-resume herdr-agent-session-terminal)
          (((symbol-function 'call-process) (memex-herdr-tests--shell ,json))
           ((symbol-function 'process-file) (memex-herdr-tests--shell ,json))
           ((symbol-function 'memex-api-sessions) (memex-herdr-tests--queue (list ,json)))
@@ -144,8 +145,8 @@ A non-nil `memex-herdr-tests--unreachable' makes the resume signal
                (signal 'herdr-error
                        (list "no herdr server answering on /tmp/herdr.sock")))
              'session))
-          ((symbol-function 'herdr-agent-session-pane)
-           (lambda (session) (and (eq session 'session) "pane-7")))
+          ((symbol-function 'herdr-agent-session-terminal)
+           (lambda (session) (and (eq session 'session) "term-3")))
           ((symbol-function 'memex-anchor--herdr-p) (lambda () t))
           ((symbol-function 'memex-anchor-resume)
            (lambda (_record resume)
@@ -528,7 +529,6 @@ goes to the harness as the session to resume."
     (server_key . "/srv/b")
     (name . "review")
     (agent . "claude")
-    (pane_id . "pane-7")
     (cwd . ,memex-herdr-tests--agent-cwd)
     ,@(when reference (list (cons 'agent_session reference)))))
 

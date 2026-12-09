@@ -1,4 +1,4 @@
-;;; memex-herdr.el --- Resume an indexed session in a herdr tab -*- lexical-binding: t; -*-
+;;; memex-herdr.el --- Resume an indexed session in a herdr terminal -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Sören Nikolaus
 
@@ -10,8 +10,8 @@
 ;;; Commentary:
 
 ;; `memex-herdr-resume' takes a session memex indexed back to a live
-;; agent: herdr resumes it with the harness of its source, in a tab at
-;; the session's working directory.  A session memex knows
+;; agent: herdr resumes it with the harness of its source, in a terminal
+;; at the session's working directory.  A session memex knows
 ;; no resume command for, and one whose transcript is gone from disk, are
 ;; shown in the read-only viewer instead.
 ;;
@@ -45,9 +45,8 @@
 (declare-function memex-anchor-resume "memex-anchor" (record resume))
 (declare-function herdr-agent-resume "ext:herdr-agent"
                   (kind name reference &rest keys))
-(declare-function herdr-agent-session-pane "ext:herdr-agent" (session))
-(declare-function herdr-api-pane-get "ext:herdr-api" (pane-id))
-(defvar herdr-session)
+(declare-function herdr-agent-session-terminal "ext:herdr-agent" (session))
+(declare-function herdr-api-terminal-get "ext:herdr-api" (terminal &rest keys))
 (defvar herdr-socket-path)
 (defvar herdr-agent-harnesses)
 (declare-function +ws-pin-of "ext:+workspace-pins" (buffer))
@@ -133,7 +132,7 @@ was recorded in, else the directory its transcript sits in."
 (defcustom memex-herdr-start-timeout 20000
   "Milliseconds herdr waits for a resumed agent to come up.
 herdr answers only once it has seen the agent it was asked for in the
-pane, so this is also how long a refused resume takes to report."
+terminal, so this is also how long a refused resume takes to report."
   :type 'natnum
   :group 'memex)
 
@@ -146,7 +145,7 @@ for some."
       (alist-get 'session_id row)))
 
 (defun memex-herdr--start (row command &optional attach)
-  "Resume ROW's session in a new herdr tab and return the tab's pane.
+  "Resume ROW's session in a new herdr terminal and return its id.
 COMMAND is the resume command memex recorded for it.  ATTACH non-nil
 attaches the agent's terminal as well."
   (let ((kind (alist-get 'source row)))
@@ -155,7 +154,7 @@ attaches the agent's terminal as well."
     (unless (assoc kind herdr-agent-harnesses)
       (user-error "Herdr has no harness for %s sessions" (or kind "these")))
     (condition-case failure
-        (herdr-agent-session-pane
+        (herdr-agent-session-terminal
          (herdr-agent-resume kind nil (memex-herdr--reference row command)
                              :project-root (memex-herdr--directory row)
                              :attach attach
@@ -282,35 +281,30 @@ DIRECTORY is where that agent works.  The scope is a plist of `:source',
                          :session-id (alist-get 'session_id row)
                          :source-path (alist-get 'source_path row)))))))
 
-;;;; The session a pane attached to a background job shows
+;;;; The session a terminal attached to a background job shows
 
 (defcustom memex-herdr-claude-jobs-directory "~/.claude/jobs"
   "Where Claude keeps the state of its background jobs.
-A pane running `claude attach JOB' shows the session JOB's state names."
+A terminal running `claude attach JOB' shows the session JOB's state names."
   :type 'directory
   :group 'memex)
 
 (defun memex-herdr--attached-job (agent)
-  "Return the Claude job AGENT's pane is attached to, or nil."
-  (when-let* ((pane (alist-get 'pane_id agent))
+  "Return the Claude job AGENT's terminal is attached to, or nil."
+  (when-let* ((terminal (alist-get 'terminal_id agent))
               ((equal (alist-get 'agent agent) "claude"))
-              ((fboundp 'herdr-api-pane-get))
+              ((fboundp 'herdr-api-terminal-get))
               (info (ignore-errors
-                      (let* ((value (alist-get 'session agent))
-                             (herdr-socket-path (if (and value
-                                                         (not (equal value herdr-session)))
-                                                    nil
-                                                  herdr-socket-path))
-                             (herdr-session (or value herdr-session)))
-                        (herdr-api-pane-get pane))))
-              (argv (alist-get 'argv (alist-get 'foreground_process
-                                                (alist-get 'pane info))))
+                      (let ((herdr-socket-path (or (alist-get 'server_key agent)
+                                                   herdr-socket-path)))
+                        (herdr-api-terminal-get terminal))))
+              (argv (alist-get 'argv (alist-get 'foreground info)))
               (tail (member "attach" (cdr argv))))
     (cadr tail)))
 
 (defun memex-herdr--agent-reference (agent)
   "Return the session reference for AGENT, as herdr's `agent_session' is.
-A pane attached to a background job is answered from the job, which
+A terminal attached to a background job is answered from the job, which
 herdr does not hear of; any other from what herdr reports."
   (or (when-let* ((job (memex-herdr--attached-job agent))
                   (state (expand-file-name
@@ -419,7 +413,6 @@ agent, so the transcript goes under `v'."
 
 (declare-function memex-search-in-sessions "memex" (scope &optional mode initial))
 (declare-function herdr-status-visible-agents "ext:herdr-status" ())
-(declare-function herdr-herd-member-entries "ext:herdr-herd" (name))
 (declare-function herdr-entry-label "ext:herdr" (entry))
 (declare-function magit-current-section "ext:magit-section" ())
 (defvar herdr-status-mode-map)
@@ -431,14 +424,15 @@ agent, so the transcript goes under `v'."
 
 (defun memex-herdr--agents-at-point ()
   "Return the agent entries the dashboard section at point stands for.
-An agent row is itself; a herd is its live members; anywhere else in the
+An agent row is itself; a herd is the members it lists; anywhere else in the
 dashboard is every agent the filters leave.  Outside the dashboard there
 is nothing to narrow by and the answer is nil."
   (when-let* (((memex-herdr--dashboard-p))
               (section (magit-current-section)))
     (pcase (oref section type)
       ('herdr-status-agent (list (oref section value)))
-      ('herdr-status-herd (herdr-herd-member-entries (oref section value)))
+      ('herdr-status-herd (mapcar (lambda (member) (oref member value))
+                                  (oref section children)))
       (_ (herdr-status-visible-agents)))))
 
 (defun memex-herdr--scope (entries callback)
@@ -517,7 +511,7 @@ MODE is `lexical', `semantic' or `hybrid'."
 
 ;;;###autoload
 (defun memex-herdr-resume-at-point ()
-  "Resume the session the agent at point is running in a herdr tab."
+  "Resume the session the agent at point is running in a herdr terminal."
   (interactive)
   (memex-herdr--session-at-point
    (lambda (scope)
