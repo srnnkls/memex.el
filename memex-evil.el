@@ -99,8 +99,8 @@ TYPE is the type the operator asked for, else the text is charwise."
     (memex-evil-inner-tool "i t" memex-view-tool-section t)
     (memex-evil-a-tool "a t" memex-view-tool-section nil))
   "The viewer's text objects: command, key, the section it selects, inner.
-`m' is one entry of the transcript and `t' a block of what a tool was
-given or returned; the inner object leaves out the heading.")
+The m object is one entry of the transcript and the t object a block of
+what a tool was given or returned; the inner object leaves out the heading.")
 
 (defun memex-evil-text-objects-setup ()
   "Define the viewer's text objects and bind them in its own keymap.

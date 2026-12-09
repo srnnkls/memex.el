@@ -1361,7 +1361,10 @@ stays, showing again the last such buffer still live."
                                   held)))
                          (window-prev-buffers window))))
     (cond (held
-           (set-window-buffer window held)
+           (let ((dedicated (window-dedicated-p window)))
+             (set-window-dedicated-p window nil)
+             (set-window-buffer window held)
+             (set-window-dedicated-p window dedicated))
            (kill-buffer buffer))
           ((or (window-parameter window 'quit-restore)
                (not (window-deletable-p window)))
