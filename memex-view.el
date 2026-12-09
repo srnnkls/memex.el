@@ -1457,7 +1457,7 @@ Add it to `consult-buffer-sources' to list transcripts in `consult-buffer'.")
 With consult the highlighted transcript is previewed."
   (interactive)
   (unless (memex-view--buffer-names)
-    (user-error "memex: no transcript is open"))
+    (user-error "No memex transcript is open"))
   (if (require 'consult nil t)
       (consult-buffer '(memex-view-consult-source))
     (switch-to-buffer

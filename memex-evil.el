@@ -29,6 +29,8 @@
 
 (declare-function evil-define-key* "evil-core"
                   (state keymap key def &rest bindings))
+(declare-function evil-jump-backward "evil-commands" (&optional count))
+(declare-function evil-jump-forward "evil-commands" (&optional count))
 
 (autoload 'memex-herdr-resume "memex-herdr" nil t)
 (autoload 'memex-anchor-show "memex-anchor" nil t)
