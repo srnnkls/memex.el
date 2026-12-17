@@ -63,6 +63,11 @@
 (declare-function memex-view--set-state "memex-view")
 (declare-function memex-view--state "memex-view")
 (declare-function memex-view-record-buffer "memex-view")
+(declare-function memex-view-session-filtered "memex-view")
+(declare-function memex-view-session-filtered-buffer "memex-view")
+(declare-function memex-view--buffer-name "memex-view")
+(declare-function memex-view--filtered-buffer-name "memex-view")
+(declare-function memex-view-widen "memex-view")
 
 (defvar memex-view-session-id)
 (defvar memex-view-source-path)
@@ -72,6 +77,8 @@
 (defvar memex-view-states)
 (defvar memex-view-indent)
 (defvar memex-view-details)
+(defvar memex-view--filter)
+(defvar memex-session-mode-map)
 
 (declare-function memex-session-mode "memex-view")
 
@@ -1965,6 +1972,148 @@ returns."
           (should (eq (memex-view-refresh buffer) 'request-2))
           (should (equal (delq nil cancelled) '(request-1)))))
     (memex-view-tests--cleanup)))
+
+;; Filtered view
+
+(defun memex-view-tests--from-delta (entries)
+  "Return ENTRIES from the user turn opening with delta onward.
+Whether an entry is kept turns on a turn before it, as a thread's
+narrowing does."
+  (seq-drop-while
+   (lambda (entry)
+     (not (string-prefix-p "delta"
+                           (or (alist-get 'text (memex-entry-call entry)) ""))))
+   entries))
+
+(defun memex-view-tests--open-filtered (records filter)
+  "Show RECORDS through FILTER as the fixture session; return the view.
+`memex-api-session' answers the fetch with RECORDS and records it in
+`memex-view-tests--requests'."
+  (let ((context (memex-view-tests--context records)))
+    (cl-letf (((symbol-function 'memex-api-session)
+               (lambda (id path callback &rest _)
+                 (push (cons id path) memex-view-tests--requests)
+                 (funcall callback context)
+                 nil)))
+      (memex-view-session-filtered memex-view-tests--session-id
+                                   memex-view-tests--source-path
+                                   filter)))
+  (memex-view-session-filtered-buffer memex-view-tests--session-id
+                                      memex-view-tests--source-path))
+
+(defun memex-view-tests--rendered-doc-ids ()
+  "Return the `doc_id' of every record the current buffer renders, in order."
+  (mapcar (lambda (record) (alist-get 'doc_id record))
+          (memex-view-tests--rendered-records)))
+
+(ert-deftest memex-view-session-filtered-renders-the-kept-entries-apart ()
+  "The filtered view is a buffer of its own; the plain one stays as it was."
+  (skip-unless (featurep 'magit-section))
+  (unwind-protect
+      (let* ((records (memex-view-tests--records))
+             (plain (memex-view-tests--open records
+                                            memex-view-tests--session-id
+                                            memex-view-tests--source-path))
+             (text (with-current-buffer plain (buffer-string)))
+             (filtered (memex-view-tests--open-filtered
+                        records #'memex-view-tests--from-delta)))
+        (should (buffer-live-p filtered))
+        (should-not (eq filtered plain))
+        (should (equal (buffer-name filtered)
+                       (memex-view--filtered-buffer-name
+                        memex-view-tests--session-id
+                        memex-view-tests--source-path)))
+        (should (equal (buffer-name plain)
+                       (memex-view--buffer-name memex-view-tests--session-id
+                                                memex-view-tests--source-path)))
+        (with-current-buffer filtered
+          (should (equal (memex-view-tests--rendered-doc-ids) '(8804))))
+        (with-current-buffer plain
+          (should (equal (buffer-string) text))
+          (should (equal (memex-view-tests--rendered-doc-ids)
+                         '(8801 8802 8803 8804))))
+        (should (eq (memex-view-session-buffer memex-view-tests--session-id
+                                               memex-view-tests--source-path)
+                    plain)))
+    (memex-view-tests--cleanup)))
+
+(ert-deftest memex-view-session-buffer-never-answers-with-the-filtered-view ()
+  (skip-unless (featurep 'magit-section))
+  (unwind-protect
+      (let* ((records (memex-view-tests--records))
+             (filtered (memex-view-tests--open-filtered
+                        records #'memex-view-tests--from-delta)))
+        (should-not (memex-view-session-buffer memex-view-tests--session-id
+                                               memex-view-tests--source-path))
+        (should-not (memex-view-session-filtered-buffer nil nil))
+        (let ((plain (memex-view-tests--open records
+                                             memex-view-tests--session-id
+                                             memex-view-tests--source-path)))
+          (should-not (eq plain filtered))
+          (with-current-buffer filtered
+            (should (equal (memex-view-tests--rendered-doc-ids) '(8804))))
+          (should (eq (memex-view-tests--open-filtered records #'identity)
+                      filtered))
+          (with-current-buffer filtered
+            (should (equal (memex-view-tests--rendered-doc-ids)
+                           '(8801 8802 8803 8804))))))
+    (memex-view-tests--cleanup)))
+
+(ert-deftest memex-view-refresh-draws-a-filtered-view-through-its-filter ()
+  "A later record kept for the turn before it is drawn on refresh."
+  (skip-unless (featurep 'magit-section))
+  (unwind-protect
+      (let ((filtered (memex-view-tests--open-filtered
+                       (memex-view-tests--records)
+                       #'memex-view-tests--from-delta)))
+        (setq memex-view-tests--requests nil)
+        (with-current-buffer filtered
+          (memex-view-tests--refresh filtered (memex-view-tests--grown-records))
+          (should (equal memex-view-tests--requests
+                         (list (cons memex-view-tests--session-id
+                                     memex-view-tests--source-path))))
+          (should (equal (memex-view-tests--rendered-doc-ids) '(8804 8805)))
+          (should (eq memex-view--filter #'memex-view-tests--from-delta))))
+    (memex-view-tests--cleanup)))
+
+(ert-deftest memex-view-widen-reloads-the-filtered-view-whole-in-place ()
+  (skip-unless (featurep 'magit-section))
+  (unwind-protect
+      (let ((filtered (memex-view-tests--open-filtered
+                       (memex-view-tests--records)
+                       #'memex-view-tests--from-delta)))
+        (with-current-buffer filtered
+          (cl-letf (((symbol-function 'memex-api-session)
+                     (lambda (_id _path callback &rest _)
+                       (funcall callback (memex-view-tests--context
+                                          (memex-view-tests--records)))
+                       nil)))
+            (memex-view-widen))
+          (should (equal (memex-view-tests--rendered-doc-ids)
+                         '(8801 8802 8803 8804)))
+          (memex-view-tests--refresh filtered (memex-view-tests--grown-records))
+          (should (equal (memex-view-tests--rendered-doc-ids)
+                         '(8801 8802 8803 8804 8805))))
+        (should (eq (memex-view-session-filtered-buffer
+                     memex-view-tests--session-id memex-view-tests--source-path)
+                    filtered))
+        (should-not (memex-view-session-buffer memex-view-tests--session-id
+                                               memex-view-tests--source-path)))
+    (memex-view-tests--cleanup)))
+
+(ert-deftest memex-view-widen-refuses-a-transcript-that-is-not-filtered ()
+  (skip-unless (featurep 'magit-section))
+  (unwind-protect
+      (let ((plain (memex-view-tests--open (memex-view-tests--records)
+                                           memex-view-tests--session-id
+                                           memex-view-tests--source-path)))
+        (with-current-buffer plain
+          (should-error (memex-view-widen) :type 'user-error)
+          (should-not memex-view--filter)))
+    (memex-view-tests--cleanup)))
+
+(ert-deftest memex-view-binds-widen-in-the-session-map ()
+  (should (eq (keymap-lookup memex-session-mode-map "W") #'memex-view-widen)))
 
 (provide 'memex-view-tests)
 ;;; memex-view-tests.el ends here

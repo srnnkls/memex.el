@@ -131,6 +131,7 @@ keys (`TAB`, `S-TAB`, `1` to `4`, `M-1` to `M-4`, `^`) work too.
 | `b` | `memex-view-switch-buffer` |
 | `a` | `memex-anchor-show`, once memex-anchor.el is loaded |
 | `g` | `memex-view-refresh` |
+| `W` | `memex-view-widen` |
 | `q` | `memex-view-quit` |
 
 `memex-view-filter` (`f`):
@@ -257,6 +258,7 @@ With a prefix argument, the search commands read a mode; without one the mode is
 | `memex-view-session` | read a session from recent records and show its transcript |
 | `memex-view-switch-buffer` | switch to an open transcript, most recently visited first; consult previews it |
 | `memex-view-refresh` | reindex, then redraw the transcript in place; also `revert-buffer` |
+| `memex-view-widen` | reload a filtered transcript with every entry, in the same buffer |
 | `memex-view-quit` | kill the transcript and close only a window opened for it |
 | `memex-view-next-record`, `memex-view-previous-record` | move by record |
 | `memex-view-next-problem`, `memex-view-previous-problem` | move to an entry that reported an error |
@@ -473,6 +475,7 @@ Each fetches synchronously, waiting up to `memex-completion-timeout` seconds.
 | --- | --- |
 | `memex-search-in-sessions` `scope &optional mode initial` | search the sessions SCOPE names, a list of plists of `:source`, `:session-id` and `:source-path`; nil searches everything |
 | `memex-view-session` `session-id source-path &optional doc-id display` | show a transcript at DOC-ID; DISPLAY, if given, is called with the buffer instead of `display-buffer` |
+| `memex-view-session-filtered` `session-id source-path filter &optional display` | show the entries FILTER keeps in a buffer apart from the session's own transcript; a refresh draws the whole session through FILTER again |
 | `memex-view-record-buffer` `record name` | render one record alone into buffer NAME |
 | `memex-herdr-open-session` `session-id source-path &optional doc-id` | show a transcript through the herdr bridge's display |
 | `memex-herdr-open-agent` `agent` | show the transcript of a herdr agent row |
