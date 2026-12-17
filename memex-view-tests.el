@@ -2077,11 +2077,12 @@ narrowing does."
     (memex-view-tests--cleanup)))
 
 (ert-deftest memex-view-widen-reloads-the-filtered-view-whole-in-place ()
+  "Point stays on its record rather than following the session's end."
   (skip-unless (featurep 'magit-section))
   (unwind-protect
       (let ((filtered (memex-view-tests--open-filtered
                        (memex-view-tests--records)
-                       #'memex-view-tests--from-delta)))
+                       (lambda (entries) (seq-take entries 2)))))
         (with-current-buffer filtered
           (cl-letf (((symbol-function 'memex-api-session)
                      (lambda (_id _path callback &rest _)
@@ -2091,6 +2092,8 @@ narrowing does."
             (memex-view-widen))
           (should (equal (memex-view-tests--rendered-doc-ids)
                          '(8801 8802 8803 8804)))
+          (should (equal (alist-get 'doc_id (get-text-property (point) 'memex-record))
+                         8802))
           (memex-view-tests--refresh filtered (memex-view-tests--grown-records))
           (should (equal (memex-view-tests--rendered-doc-ids)
                          '(8801 8802 8803 8804 8805))))
