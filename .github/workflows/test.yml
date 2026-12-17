@@ -28,6 +28,11 @@ jobs:
         with:
           version: ${{ matrix.emacs-version }}
 
+      # setup-eask unpacks Eask with unzip, which windows-latest no longer ships.
+      - name: Provide unzip
+        if: runner.os == 'Windows'
+        run: choco install unzip --no-progress -y
+
       - uses: emacs-eask/setup-eask@master
         with:
           version: 'snapshot'
