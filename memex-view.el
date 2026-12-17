@@ -1874,22 +1874,24 @@ still among the chunks queued for drawing."
         (force-mode-line-update)
         t))))
 
-(defun memex-view--redraw (buffer context session-id source-path)
+(defun memex-view--redraw (buffer context session-id source-path &optional stay)
   "Draw CONTEXT over BUFFER as the session SESSION-ID at SOURCE-PATH.
 What the reader set stays set: how much of each kind of entry shows,
 whether the details do, and where point and every window showing BUFFER
 stood, each found again by the record it was on, and the filter its
-entries are drawn through."
+entries are drawn through.  Point or a window on the last message
+follows the session to its new end, unless STAY."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (let ((states memex-view-states)
             (details memex-view-details)
             (filter memex-view--filter)
-            (point (memex-view--anchor (point) t))
+            (point (memex-view--anchor (point) (not stay)))
             (windows (mapcar (lambda (window)
                                (list window
                                      (memex-view--anchor (window-start window))
-                                     (memex-view--anchor (window-point window) t)))
+                                     (memex-view--anchor (window-point window)
+                                                         (not stay))))
                              (get-buffer-window-list buffer nil t))))
         (memex-view--render buffer context session-id source-path filter)
         (setq-local memex-view-states states)
@@ -1904,7 +1906,7 @@ entries are drawn through."
                 (set-window-start window position t)))
             (set-window-point window (memex-view--anchor-position point))))))))
 
-(defun memex-view-refresh (&optional buffer)
+(defun memex-view-refresh (&optional buffer stay)
   "Bring BUFFER's transcript up to date with its session, in place.
 BUFFER is the current buffer unless given.  The session is fetched
 again, which has memex take in what its sources wrote since it last
@@ -1913,7 +1915,8 @@ stay as they were.  Point, and each window showing BUFFER, that sat on
 the last record follows the session to its new end; one parked on an
 earlier record stays on it.  A filtered view is fetched whole and drawn
 again through its filter, since whether a later record is kept can turn
-on an earlier one.  A refresh of BUFFER still out is abandoned for this
+on an earlier one; with STAY, its point and windows all stay on their
+records.  A refresh of BUFFER still out is abandoned for this
 one.  The buffer is not displayed.
 
 Returns the request process, or nil where BUFFER renders no session."
@@ -1935,7 +1938,8 @@ Returns the request process, or nil where BUFFER renders no session."
                         (memex-api-session
                          session-id source-path
                          (lambda (context)
-                           (memex-view--redraw buffer context session-id source-path)
+                           (memex-view--redraw
+                            buffer context session-id source-path stay)
                            (funcall settle))
                          :errback failed))))
           (setq-local
@@ -1957,12 +1961,13 @@ The session is fetched again and rendered whole into the same buffer,
 which stays the session's filtered view: `memex-view-session-buffer'
 still never answers with it, and its later refreshes keep every entry.
 The buffer the session renders into unfiltered is left untouched.
-Returns the request process."
+Point and each window showing the buffer stay on the record they were
+on.  Returns the request process."
   (interactive)
   (unless memex-view--filter
     (user-error "This transcript is not filtered"))
   (setq-local memex-view--filter #'identity)
-  (memex-view-refresh))
+  (memex-view-refresh nil t))
 
 (defun memex-view--fetch-new (buffer session-id source-path records
                                      redraw unchanged failed)
