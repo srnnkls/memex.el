@@ -1346,6 +1346,7 @@ that process is what `memex-cancel-rpc' takes."
   "s" #'memex-view-search-in-session
   "b" #'memex-view-switch-buffer
   "g" #'memex-view-refresh
+  "W" #'memex-view-widen
   "q" #'memex-view-quit)
 
 (defun memex-view-quit ()
@@ -1418,13 +1419,9 @@ A refresh still out is left to finish rather than started over."
   (format "*memex session %s (%s)*" session-id
           (abbreviate-file-name (or source-path ""))))
 
-(defun memex-view-session-buffer (session-id source-path)
+(defun memex-view--find-session-buffer (session-id source-path filtered)
   "Return the live viewer buffer of SESSION-ID at SOURCE-PATH, or nil.
-The registry is derived from `buffer-list' on every open and stored
-nowhere, so it carries no entry a killed buffer could leave stale.  A nil
-SESSION-ID keys no session and matches no buffer: both locals default to
-nil outside a viewer, so an unkeyed lookup would otherwise adopt whatever
-buffer the user is in and erase it."
+With FILTERED it is the session's filtered view, otherwise its plain one."
   (when session-id
     (seq-find (lambda (buffer)
                 (and (eq (buffer-local-value 'major-mode buffer)
@@ -1432,16 +1429,28 @@ buffer the user is in and erase it."
                      (equal (buffer-local-value 'memex-view-session-id buffer)
                             session-id)
                      (equal (buffer-local-value 'memex-view-source-path buffer)
-                            source-path)))
+                            source-path)
+                     (eq (null (buffer-local-value 'memex-view--filter buffer))
+                         (null filtered))))
               (buffer-list))))
+
+(defun memex-view-session-buffer (session-id source-path)
+  "Return the live viewer buffer of SESSION-ID at SOURCE-PATH, or nil.
+The registry is derived from `buffer-list' on every open and stored
+nowhere, so it carries no entry a killed buffer could leave stale.  A nil
+SESSION-ID keys no session and matches no buffer: both locals default to
+nil outside a viewer, so an unkeyed lookup would otherwise adopt whatever
+buffer the user is in and erase it.  The session's filtered view is
+never the answer."
+  (memex-view--find-session-buffer session-id source-path nil))
 
 (defun memex-view--filtered-buffer-name (session-id source-path)
   "Return the name the filtered view of SESSION-ID at SOURCE-PATH is made under.
 The name differs from the one `memex-view--buffer-name' gives the same
 session, so the filtered view and the session's own transcript can be
 open side by side."
-  (ignore session-id source-path)
-  (error "Not implemented"))
+  (format "*memex session %s (%s) filtered*" session-id
+          (abbreviate-file-name (or source-path ""))))
 
 (defun memex-view-session-filtered-buffer (session-id source-path)
   "Return the live filtered view of SESSION-ID at SOURCE-PATH, or nil.
@@ -1449,8 +1458,7 @@ Of the buffers of one session, this answers only with the one
 `memex-view-session-filtered' renders into, and
 `memex-view-session-buffer' never with that one.  A nil SESSION-ID
 matches no buffer."
-  (ignore session-id source-path)
-  (error "Not implemented"))
+  (memex-view--find-session-buffer session-id source-path t))
 
 (defun memex-view--buffer-names ()
   "Return the names of the live viewer buffers, most recently visited first.
@@ -1612,9 +1620,11 @@ followed the message stays in view beneath it."
   (while (memex-view--fill-chunk))
   (memex-view--cancel-fill))
 
-(defun memex-view--render (buffer context session-id source-path)
+(defun memex-view--render (buffer context session-id source-path &optional filter)
   "Render CONTEXT into BUFFER as the session SESSION-ID at SOURCE-PATH.
 CONTEXT is the session context `memex-api-session' answers with.
+With FILTER only the entries it keeps are drawn, and BUFFER keeps it as
+`memex-view--filter'.
 The mode is entered before the session keys are set because entering it
 kills the buffer-local values, so keys set beforehand are lost and
 `memex-view-session-buffer' then matches the buffer no more.  A
@@ -1630,9 +1640,12 @@ one session shares it."
       (setq-local memex-view-session-id session-id)
       (setq-local memex-view-source-path source-path)
       (setq-local memex-view-source (alist-get 'source (car records)))
+      (setq-local memex-view--filter filter)
       (setq-local memex-view--problems 0)
       (setq-local memex-view--count (length records))
-      (let* ((entries (memex-entry-pair records))
+      (let* ((entries (if filter
+                          (funcall filter (memex-entry-pair records))
+                        (memex-entry-pair records)))
              (memex-entry--fields-cache (make-hash-table :test #'eq))
              (older (max 0 (- (length entries) (max 1 memex-view-chunk-size))))
              (tail (nthcdr older entries))
@@ -1672,6 +1685,17 @@ is looked at for a moment, and rendering markdown is what an open costs."
         (goto-char (point-min))))
     buffer))
 
+(defun memex-view--display (buffer display)
+  "Show BUFFER through DISPLAY, or under `memex-view-display-action'.
+The window it lands in is selected, in its frame."
+  (if display
+      (funcall display buffer)
+    (display-buffer buffer memex-view-display-action))
+  (when-let* ((window (get-buffer-window buffer t)))
+    (unless (eq (window-frame window) (selected-frame))
+      (select-frame-set-input-focus (window-frame window)))
+    (select-window window)))
+
 ;;;###autoload
 (defun memex-view-session (session-id source-path &optional doc-id display)
   "Show the whole session SESSION-ID at SOURCE-PATH and return its process.
@@ -1693,13 +1717,7 @@ puts the viewer in the workspace the session is pinned to."
                        (generate-new-buffer
                         (memex-view--buffer-name session-id source-path)))))
        (memex-view--render buffer context session-id source-path)
-       (if display
-           (funcall display buffer)
-         (display-buffer buffer memex-view-display-action))
-       (when-let* ((window (get-buffer-window buffer t)))
-         (unless (eq (window-frame window) (selected-frame))
-           (select-frame-set-input-focus (window-frame window)))
-         (select-window window))
+       (memex-view--display buffer display)
        (with-current-buffer buffer
          (cond ((null doc-id) (memex-view--show-end))
                ((memex-view--record-position doc-id)
@@ -1725,8 +1743,16 @@ through FILTER, and `memex-view-widen' drops it.  Point lands on the
 last visible record's heading.  DISPLAY is called with the rendered
 buffer; without one the buffer goes up under
 `memex-view-display-action'."
-  (ignore session-id source-path filter display)
-  (error "Not implemented"))
+  (memex-api-session
+   session-id source-path
+   (lambda (context)
+     (let ((buffer (or (memex-view-session-filtered-buffer session-id source-path)
+                       (generate-new-buffer
+                        (memex-view--filtered-buffer-name session-id source-path)))))
+       (memex-view--render buffer context session-id source-path filter)
+       (memex-view--display buffer display)
+       (with-current-buffer buffer
+         (memex-view--show-end))))))
 
 (defun memex-view--entry-section (position)
   "Return the section of the record covering POSITION, or nil."
@@ -1852,18 +1878,20 @@ still among the chunks queued for drawing."
   "Draw CONTEXT over BUFFER as the session SESSION-ID at SOURCE-PATH.
 What the reader set stays set: how much of each kind of entry shows,
 whether the details do, and where point and every window showing BUFFER
-stood, each found again by the record it was on."
+stood, each found again by the record it was on, and the filter its
+entries are drawn through."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (let ((states memex-view-states)
             (details memex-view-details)
+            (filter memex-view--filter)
             (point (memex-view--anchor (point) t))
             (windows (mapcar (lambda (window)
                                (list window
                                      (memex-view--anchor (window-start window))
                                      (memex-view--anchor (window-point window) t)))
                              (get-buffer-window-list buffer nil t))))
-        (memex-view--render buffer context session-id source-path)
+        (memex-view--render buffer context session-id source-path filter)
         (setq-local memex-view-states states)
         (setq-local memex-view-details details)
         (memex-view--apply-states)
@@ -1883,8 +1911,10 @@ again, which has memex take in what its sources wrote since it last
 read them, and drawn over the buffer.  The filters and details
 stay as they were.  Point, and each window showing BUFFER, that sat on
 the last record follows the session to its new end; one parked on an
-earlier record stays on it.  A refresh of BUFFER still out is abandoned
-for this one.  The buffer is not displayed.
+earlier record stays on it.  A filtered view is fetched whole and drawn
+again through its filter, since whether a later record is kept can turn
+on an earlier one.  A refresh of BUFFER still out is abandoned for this
+one.  The buffer is not displayed.
 
 Returns the request process, or nil where BUFFER renders no session."
   (interactive)
@@ -1900,33 +1930,39 @@ Returns the request process, or nil where BUFFER renders no session."
                          (when (buffer-live-p buffer)
                            (with-current-buffer buffer
                              (setq-local memex-view--refresh request)))))
-               (failed (lambda (_error) (funcall settle))))
+               (failed (lambda (_error) (funcall settle)))
+               (whole (lambda ()
+                        (memex-api-session
+                         session-id source-path
+                         (lambda (context)
+                           (memex-view--redraw buffer context session-id source-path)
+                           (funcall settle))
+                         :errback failed))))
           (setq-local
            memex-view--refresh
-           (memex-view--fetch-new
-            buffer session-id source-path nil
-            (lambda (records)
-              (if (and records (memex-view--append buffer records))
-                  (funcall settle)
-                (funcall
-                 settle
-                 (memex-api-session
-                  session-id source-path
-                  (lambda (context)
-                    (memex-view--redraw buffer context session-id source-path)
-                    (funcall settle))
-                  :errback failed))))
-            (lambda () (funcall settle))
-            failed)))))))
+           (if memex-view--filter
+               (funcall whole)
+             (memex-view--fetch-new
+              buffer session-id source-path nil
+              (lambda (records)
+                (if (and records (memex-view--append buffer records))
+                    (funcall settle)
+                  (funcall settle (funcall whole))))
+              (lambda () (funcall settle))
+              failed))))))))
 
 (defun memex-view-widen ()
   "Reload the filtered view in the current buffer with every entry.
 The session is fetched again and rendered whole into the same buffer,
 which stays the session's filtered view: `memex-view-session-buffer'
 still never answers with it, and its later refreshes keep every entry.
-The buffer the session renders into unfiltered is left untouched."
+The buffer the session renders into unfiltered is left untouched.
+Returns the request process."
   (interactive)
-  (error "Not implemented"))
+  (unless memex-view--filter
+    (user-error "This transcript is not filtered"))
+  (setq-local memex-view--filter #'identity)
+  (memex-view-refresh))
 
 (defun memex-view--fetch-new (buffer session-id source-path records
                                      redraw unchanged failed)

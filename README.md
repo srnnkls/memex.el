@@ -93,6 +93,7 @@ session listed.
 | `memex-search-sessions` | search, one row per session |
 | `memex-search-messages` | search, one row per message |
 | `memex-view-session` | read the transcript of a recent session |
+| `memex-view-widen` | show every entry of a transcript opened through a filter |
 | `memex-usage` | report token usage, for one project with a prefix argument |
 | `memex-anchor-show` | open the live agent running a record's session, at that record |
 | `memex-herdr-resume` | resume a session in a herdr tab |
