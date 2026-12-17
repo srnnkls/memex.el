@@ -207,6 +207,10 @@ Their prose is rendered as each chunk is drawn, not ahead of it.")
 (defvar-local memex-view-source nil
   "The agent this buffer's session was recorded by, as memex names it.")
 
+(defvar-local memex-view--filter nil
+  "The function from this buffer's entries to those it renders, or nil.
+Non-nil only in the buffer `memex-view-session-filtered' renders into.")
+
 (defun memex-view--join (&rest fields)
   "Return the FIELDS carrying something as one line."
   (string-join (delq nil fields) "  "))
@@ -1431,6 +1435,23 @@ buffer the user is in and erase it."
                             source-path)))
               (buffer-list))))
 
+(defun memex-view--filtered-buffer-name (session-id source-path)
+  "Return the name the filtered view of SESSION-ID at SOURCE-PATH is made under.
+The name differs from the one `memex-view--buffer-name' gives the same
+session, so the filtered view and the session's own transcript can be
+open side by side."
+  (ignore session-id source-path)
+  (error "Not implemented"))
+
+(defun memex-view-session-filtered-buffer (session-id source-path)
+  "Return the live filtered view of SESSION-ID at SOURCE-PATH, or nil.
+Of the buffers of one session, this answers only with the one
+`memex-view-session-filtered' renders into, and
+`memex-view-session-buffer' never with that one.  A nil SESSION-ID
+matches no buffer."
+  (ignore session-id source-path)
+  (error "Not implemented"))
+
 (defun memex-view--buffer-names ()
   "Return the names of the live viewer buffers, most recently visited first.
 The current buffer goes last, being the one least likely sought."
@@ -1689,6 +1710,24 @@ puts the viewer in the workspace the session is pinned to."
                            doc-id))))
        (run-hook-with-args 'memex-view-shown-functions buffer)))))
 
+;;;###autoload
+(defun memex-view-session-filtered (session-id source-path filter &optional display)
+  "Show the session SESSION-ID at SOURCE-PATH through FILTER; return its process.
+FILTER is a function from the session's entries, each a call paired
+with its result as `memex-entry-pair' makes them, to the entries kept,
+in order.  The kept entries render into the session's filtered view,
+named by `memex-view--filtered-buffer-name' and found by
+`memex-view-session-filtered-buffer', never into the buffer
+`memex-view-session' renders the session into, which stays as it was.
+An open filtered view of the session is rendered over with FILTER.
+`memex-view-refresh' of the filtered view renders the session again
+through FILTER, and `memex-view-widen' drops it.  Point lands on the
+last visible record's heading.  DISPLAY is called with the rendered
+buffer; without one the buffer goes up under
+`memex-view-display-action'."
+  (ignore session-id source-path filter display)
+  (error "Not implemented"))
+
 (defun memex-view--entry-section (position)
   "Return the section of the record covering POSITION, or nil."
   (and magit-root-section
@@ -1879,6 +1918,15 @@ Returns the request process, or nil where BUFFER renders no session."
                   :errback failed))))
             (lambda () (funcall settle))
             failed)))))))
+
+(defun memex-view-widen ()
+  "Reload the filtered view in the current buffer with every entry.
+The session is fetched again and rendered whole into the same buffer,
+which stays the session's filtered view: `memex-view-session-buffer'
+still never answers with it, and its later refreshes keep every entry.
+The buffer the session renders into unfiltered is left untouched."
+  (interactive)
+  (error "Not implemented"))
 
 (defun memex-view--fetch-new (buffer session-id source-path records
                                      redraw unchanged failed)
