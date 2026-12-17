@@ -160,6 +160,7 @@ memex-evil.el binds these in normal state in `memex-session-mode-map` once evil 
 | `g A` | `memex-view-toggle-assistant` |
 | `g T` | `memex-view-toggle-tool` |
 | `g S` | `memex-view-toggle-system` |
+| `g W` | `memex-view-widen` |
 | `g s` | `memex-view-search-in-session` |
 | `g b` | `memex-view-switch-buffer` |
 | `g r` | `memex-herdr-resume` |

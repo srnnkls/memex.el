@@ -72,6 +72,7 @@ section; the fold stays on the `<tab>' key a graphical frame sends."
                     (kbd "g A") #'memex-view-toggle-assistant
                     (kbd "g T") #'memex-view-toggle-tool
                     (kbd "g S") #'memex-view-toggle-system
+                    (kbd "g W") #'memex-view-widen
                     (kbd "g s") #'memex-view-search-in-session
                     (kbd "g b") #'memex-view-switch-buffer
                     (kbd "g r") #'memex-herdr-resume
